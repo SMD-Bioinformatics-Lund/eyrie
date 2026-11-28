@@ -27,13 +27,14 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Added `GET /api/sample/{sample_id}/classification` that flags taxonomic hits against the run's negative controls and spike species using emuse
  - Added a Spike Species admin tab: add or remove spike species and set or clear the normalising species from a Manage Spike Species menu
  - Added spike, negative control and low abundance highlighting to the classification view
- - Added read assignment probability and a sequencing summary with reads before and after filtering to the classification view
+ - Added a read assignment probability (Prob) column and a sequencing summary with reads before and after filtering to the classification view
  - Added a warning on the classification view when the negative control comparison could not be loaded, and a note naming negative controls left out because they have no taxonomic results
  - Added `excluded_controls` and `normaliser` (the normaliser used for the sample, or none) to `GET /api/sample/{sample_id}/classification`
  - Added a note and a per-species marker on the classification view when enrichment could not be checked because the sample or a negative control has no normalising spike, plus `controls_without_normaliser` and per-hit `enrichment_unchecked_against` in `GET /api/sample/{sample_id}/classification`
  - Added backend and eyrie-popup tests for negative control comparison, spike settings and Emu file handling, run by a Tests GitHub Actions workflow on pull requests and pushes to master
 
 ### Fixed
+ - Fixed negative control tables on the classification view showing only the 10 most abundant species, which hid low-abundance contaminants
  - Fixed the 4th and 5th columns of every table being hidden on small screens
  - Fixed table action menus opening behind the table header row
  - Fixed the web interface hanging for up to 30 seconds, e.g. when clearing species flags: the frontend ran a single synchronous gunicorn worker that idle browser connections could block; it now uses threaded workers
