@@ -172,6 +172,7 @@
                         <th>Species</th>
                         <th>Abundance</th>
                         <th>Estimated Counts</th>
+                        <th title="Median probability that a read was assigned to this species (Emu)">Prob</th>
                     </tr>
                 </thead>
                 <tbody id="contaminationTableBody">
@@ -187,16 +188,14 @@
                                 {% if organism.enrichment_unchecked_against and not is_spike %}<i class="bi bi-question-circle text-muted ms-1" title="Enrichment not checked against {{ organism.enrichment_unchecked_against | join(', ') }}: no {{ sample.configured_normaliser }} to normalise to"></i>{% endif %}
                             </div>
                             <small class="text-muted">{{ organism.genus or 'N/A' }} - {{ organism.family or 'N/A' }}</small>
-                            {% if organism.median_probability is number %}
-                            <small class="d-block text-muted">Prob {{ '%.2f'|format(organism.median_probability) }}</small>
-                            {% endif %}
                         </td>
                         <td>{{ '%.2f'|format(organism.abundance) }}%</td>
                         <td>{{ '{:,.0f}'.format(organism.estimated_counts) if organism.estimated_counts else '--' }}</td>
+                        <td>{{ '%.2f'|format(organism.median_probability) if organism.median_probability is number else '--' }}</td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="4" class="text-center text-muted py-4">No taxonomic data available</td>
+                        <td colspan="5" class="text-center text-muted py-4">No taxonomic data available</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -240,7 +239,7 @@
                 <tbody>
                     {% if control.taxonomic_data and control.taxonomic_data.hits %}
                         {% set sorted_hits = control.taxonomic_data.hits | sort(attribute='abundance', reverse=true) %}
-                        {% for organism in sorted_hits[:10] %}  {# Show top 10 #}
+                        {% for organism in sorted_hits %}
                         <tr>
                             <td class="small">
                                 <div class="text-truncate" title="{{ organism.species }}">
