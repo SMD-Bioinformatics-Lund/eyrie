@@ -4,14 +4,18 @@
 {% block title %}Spike Species - Eyrie{% endblock %}
 
 {% block admin_content %}
+{% set has_thresholds = settings.enrichment_fold is defined %}
+{% set fold = '%g' | format(settings.enrichment_fold) if has_thresholds else '' %}
+{% set low_percent = '%g' | format(settings.low_abundance_cutoff * 100) if has_thresholds else '' %}
 <div class="card border-0 shadow-sm">
-    {% call table_header('Spike Species', 'bi-eyedropper', 'These are the defaults for new sequencing runs: each run keeps the settings it had when its first sample was uploaded, and an admin can apply the current ones from the Information tab of the run. Spike species are shown in blue in the classification view and counted in Spikes Detected. Names match regardless of case. The normalising species is used to compare abundances with the negative controls of the same sequencing run. Tick species, then choose an action under Manage Spike Species.',
-                         counts=[('Species', settings.species | length, ''), ('Normaliser', settings.normaliser or 'None', 'bg-info-subtle')],
+    {% call table_header('Spike Species', 'bi-eyedropper', 'These are the defaults for new sequencing runs: each run keeps the settings it had when its first sample was uploaded, and an admin can apply the current ones from the Information tab of the run. Spike species are shown in blue in the classification view and counted in Spikes Detected. Names match regardless of case. The normalising species is used to compare abundances with the negative controls of the same sequencing run. Species enriched above the fold threshold are highlighted, and species below the low abundance cutoff are shown in grey. Tick species, then choose an action under Manage Spike Species.',
+                         counts=[('Species', settings.species | length, ''), ('Normaliser', settings.normaliser or 'None', 'bg-info-subtle'), ('Enriched above', fold ~ '×' if fold else '--', ''), ('Low abundance below', low_percent ~ '%' if low_percent else '--', '')],
                          selectable=True, menu_label='Manage Spike Species') %}
         <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#addSpikeModal"><i class="bi bi-plus-lg me-2"></i>Add Species</button></li>
         <li><hr class="dropdown-divider"></li>
         <li><button type="submit" class="dropdown-item" form="spikeForm" formaction="{{ url_for('admin.set_spike_normaliser') }}"><i class="bi bi-rulers me-2"></i>Set as Normaliser</button></li>
         <li><button type="submit" class="dropdown-item" form="spikeForm" formaction="{{ url_for('admin.clear_spike_normaliser') }}"><i class="bi bi-x-circle me-2"></i>Clear Normaliser</button></li>
+        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#thresholdsModal"><i class="bi bi-sliders me-2"></i>Set Thresholds</button></li>
         <li><button type="button" class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#removeSpikeModal"><i class="bi bi-trash me-2"></i>Remove</button></li>
     {% endcall %}
     <div class="card-body p-0">
@@ -59,6 +63,28 @@
             <div class="modal-footer py-2">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
                 <button type="submit" class="btn btn-primary btn-sm">Add</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="thresholdsModal" tabindex="-1" aria-labelledby="thresholdsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <form class="modal-content" method="post" action="{{ url_for('admin.set_classification_thresholds') }}">
+            <div class="modal-header py-2">
+                <h6 class="modal-title" id="thresholdsModalLabel">Set Thresholds</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label for="enrichmentFold" class="form-label">Enriched above (times the negative controls)</label>
+                <input type="number" id="enrichmentFold" name="enrichment_fold" class="form-control form-control-sm mb-3" min="1" max="10000" step="any" value="{{ fold }}" required>
+                <label for="lowAbundancePercent" class="form-label">Low abundance below (%)</label>
+                <input type="number" id="lowAbundancePercent" name="low_abundance_percent" class="form-control form-control-sm" min="0" max="100" step="any" value="{{ low_percent }}" required>
+                <div class="form-text">Used for new sequencing runs. Existing runs keep theirs.</div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm">Save</button>
             </div>
         </form>
     </div>

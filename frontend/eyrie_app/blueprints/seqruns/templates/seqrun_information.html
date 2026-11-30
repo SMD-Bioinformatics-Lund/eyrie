@@ -324,10 +324,10 @@
                         <div class="alert alert-{{ 'danger' if category == 'error' else category }} py-2" role="alert">{{ message }}</div>
                         {% endfor %}
                         {% endwith %}
-                        <p class="text-muted mb-2">This run is classified with these settings, kept from when its first sample was uploaded. Changing the spike species under Admin only affects new runs.</p>
+                        <p class="text-muted mb-2">This run is classified with these settings, kept from when its first sample was uploaded. Changing the spike species or thresholds under Admin only affects new runs.</p>
                         <div class="d-flex justify-content-between"><span>Spike species:</span><span class="fst-italic">{{ run_settings.species | join(', ') or 'None' }}</span></div>
                         <div class="d-flex justify-content-between"><span>Normaliser:</span><span class="fst-italic">{{ run_settings.normaliser or 'None' }}</span></div>
-                        <div class="d-flex justify-content-between"><span>Enriched above:</span><span>{{ run_settings.enrichment_fold }}× the negative controls</span></div>
+                        <div class="d-flex justify-content-between"><span>Enriched above:</span><span>{{ '%g' | format(run_settings.enrichment_fold) }}× the negative controls</span></div>
                         <div class="d-flex justify-content-between"><span>Low abundance below:</span><span>{{ '%g' | format(run_settings.low_abundance_cutoff * 100) }}%</span></div>
                         <div class="d-flex justify-content-between"><span>emuse:</span><span>{{ run_settings.emuse_version or 'unknown' }}</span></div>
                         <div class="d-flex justify-content-between"><span>Kept since:</span><span>{{ (run_settings.frozen_date or '')[:10] }}</span></div>

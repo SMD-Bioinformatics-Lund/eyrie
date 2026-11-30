@@ -33,6 +33,7 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Added a note and a per-species marker on the classification view when enrichment could not be checked because no normaliser is set, or the sample or a negative control has no normalising spike, plus `controls_without_normaliser` and per-hit `enrichment_unchecked_against` in `GET /api/sample/{sample_id}/classification`
  - Added backend and eyrie-popup tests for negative control comparison, spike settings and Emu file handling, run by a Tests GitHub Actions workflow on pull requests and pushes to master
  - Added spike settings per sequencing run: each run keeps the spike species, normaliser, thresholds and emuse version it had when its first sample was uploaded, and the Admin spike species are the defaults for new runs
+ - Added the enrichment and low abundance thresholds to the Admin spike settings (`PUT /api/admin/settings/spike-species/thresholds`), used for new sequencing runs
  - Added a Spike Settings card to the run Information tab, where admins can apply the current settings to the run; who applied them, when and the replaced settings are recorded
  - Added `POST /api/seqruns/{seqrun_id}/classification-settings/apply` (admin only), and `classification_settings` to `GET /api/seqruns/{seqrun_id}`
  - Added `reset_review` to `PUT /api/sample/{sample_id}`
