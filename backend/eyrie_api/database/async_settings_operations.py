@@ -24,12 +24,17 @@ def ignoring_case(name: str):
 
 
 async def get_spike_settings() -> Dict[str, Any]:
-    """Get spike species settings, falling back to the defaults."""
+    """Get spike species settings and thresholds, falling back to the defaults."""
     async with get_db_connection() as db:
         settings = await db.settings.find_one({'_id': SPIKE_SETTINGS_ID})
     if not settings:
-        return {'species': list(DEFAULT_SPIKE_SPECIES), 'normaliser': None}
-    return {'species': settings.get('species', []), 'normaliser': settings.get('normaliser')}
+        settings = {'species': list(DEFAULT_SPIKE_SPECIES)}
+    return {
+        'species': settings.get('species', []),
+        'normaliser': settings.get('normaliser'),
+        'enrichment_fold': settings.get('enrichment_fold', ENRICHMENT_FOLD),
+        'low_abundance_cutoff': settings.get('low_abundance_cutoff', LOW_ABUNDANCE_CUTOFF),
+    }
 
 
 async def update_spike_settings(species: List[str], normaliser: Optional[str]) -> None:
@@ -95,6 +100,17 @@ async def set_spike_normaliser(normaliser: Optional[str]) -> bool:
     return result.matched_count == 1
 
 
+async def set_classification_thresholds(enrichment_fold: float, low_abundance_cutoff: float) -> None:
+    await freeze_all_runs()
+    async with get_db_connection() as db:
+        await _ensure_spike_settings(db)
+        await db.settings.update_one({'_id': SPIKE_SETTINGS_ID}, {'$set': {
+            'enrichment_fold': enrichment_fold,
+            'low_abundance_cutoff': low_abundance_cutoff,
+            'updated_date': datetime.now(),
+        }})
+
+
 def emuse_version() -> Optional[str]:
     try:
         return version('emuse')
@@ -104,12 +120,7 @@ def emuse_version() -> Optional[str]:
 
 async def current_run_settings() -> Dict[str, Any]:
     """The settings a new sequencing run is frozen with."""
-    return {
-        **await get_spike_settings(),
-        'enrichment_fold': ENRICHMENT_FOLD,
-        'low_abundance_cutoff': LOW_ABUNDANCE_CUTOFF,
-        'emuse_version': emuse_version(),
-    }
+    return {**await get_spike_settings(), 'emuse_version': emuse_version()}
 
 
 async def freeze_run_settings(run_ids: Iterable[Optional[str]]) -> None:
