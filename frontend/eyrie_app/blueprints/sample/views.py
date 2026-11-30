@@ -62,6 +62,7 @@ def sample_classification(sample_id):
             sample['excluded_controls'] = classification.get('excluded_controls', [])
             sample['configured_normaliser'] = classification['spike_settings']['normaliser']
             sample['normaliser_missing'] = bool(sample['configured_normaliser']) and not classification['normaliser']
+            sample['no_normaliser_set'] = bool(classification['negative_controls']) and not sample['configured_normaliser']
             sample['controls_without_normaliser'] = classification.get('controls_without_normaliser', [])
         except Exception as classification_error:
             print(f"Warning: Could not load classification: {classification_error}")
