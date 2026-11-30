@@ -1,9 +1,10 @@
 from fastapi import APIRouter, HTTPException, Depends
 from ..models.auth import UserCreate, UserUpdate
-from ..models.settings import SpikeNormaliser, SpikeSettings, SpikeSpeciesAdd, SpikeSpeciesRemove
+from ..models.settings import ClassificationThresholds, SpikeNormaliser, SpikeSettings, SpikeSpeciesAdd, SpikeSpeciesRemove
 from ..database.async_user_operations import get_all_users, create_user, update_user, delete_user, user_exists
 from ..database.async_settings_operations import (
-    add_spike_species, get_spike_settings, remove_spike_species, set_spike_normaliser, update_spike_settings
+    add_spike_species, get_spike_settings, remove_spike_species, set_classification_thresholds, set_spike_normaliser,
+    update_spike_settings
 )
 from .auth import require_admin
 from ..utils.json_encoder import JSONEncoder
@@ -124,3 +125,11 @@ async def update_spike_normaliser(data: SpikeNormaliser, current_user: dict = De
     if not updated:
         raise HTTPException(status_code=400, detail="The normalising species must be a spike species")
     return {'success': True}
+
+@router.put("/settings/spike-species/thresholds")
+async def update_classification_thresholds(data: ClassificationThresholds, current_user: dict = Depends(require_admin)):
+    try:
+        await set_classification_thresholds(data.enrichment_fold, data.low_abundance_cutoff)
+        return {'success': True}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
