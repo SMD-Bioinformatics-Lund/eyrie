@@ -53,6 +53,10 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Fixed `popup generate-config` taking the first of several matching rel-abundance files, or another sample's file with the same prefix; it now stops and asks for `--rel-abundance-file`
  - Fixed `popup generate-config` taking the read assignment file from a different Emu run than the rel-abundance file
  - Fixed eyrie-popup uploading a sample with no species when its rel-abundance file was missing, ambiguous or unreadable; the upload now fails
+ - Fixed eyrie-popup uploading a sample with no species when its rel-abundance file was empty, had only a header or lacked the `tax_id`, `abundance` or `species` column, and accepting malformed rows; the upload now fails and names the line
+ - Fixed contamination analysis, positive control validation, flagging a contaminant across a run and the contaminant abundance trend failing on samples without taxonomic results; the trend leaves these samples out of its average
+ - Fixed negative controls uploaded with null hits being compared as controls with no species
+ - Fixed `popup upload` exiting with status 0 when an upload failed or its arguments were invalid; it now exits with status 1
  - Fixed an unreadable read assignment or MultiQC file stopping a sample upload; those metrics are skipped with a warning
 
 ### Changed
