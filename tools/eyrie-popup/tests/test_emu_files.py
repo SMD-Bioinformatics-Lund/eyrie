@@ -79,6 +79,26 @@ def test_upload_fails_without_exactly_one_rel_abundance_file(analysis, files, er
         parse(sample_config(analysis, 'barcode01*.fastq_rel-abundance.tsv'))
 
 
+def test_abundance_file_without_organisms_is_an_empty_result(analysis):
+    write(analysis, 'abundance.tsv', f"{ABUNDANCE.splitlines()[0]}\nunmapped\t0.0\t\t\t25.0\n")
+    config = sample_config(analysis, 'abundance.tsv')
+    assert FormatHandler().convert_to_eyrie_format(parse(config), config)['taxonomic_data']['hits'] == []
+
+
+@pytest.mark.parametrize('content, message', [
+    ('', 'is empty'),
+    (ABUNDANCE.splitlines()[0], 'has a header but no rows'),
+    (ABUNDANCE.replace('species', 'name'), 'has no species column'),
+    (ABUNDANCE.replace('0.7', 'nan'), "line 2: invalid abundance 'nan'"),
+    (ABUNDANCE.replace('Escherichia coli', ''), 'line 2: no species'),
+    (ABUNDANCE + '1280\t0.3', 'line 3: the number of values differs'),
+])
+def test_upload_fails_on_an_invalid_abundance_file(analysis, content, message):
+    write(analysis, 'abundance.tsv', content)
+    with pytest.raises(ValueError, match=message):
+        parse(sample_config(analysis, 'abundance.tsv'))
+
+
 def test_unreadable_read_assignment_file_only_skips_probabilities(analysis, capsys):
     write(analysis, 'barcode01_filtered.fastq_rel-abundance.tsv')
     write(analysis, 'barcode01_filtered.fastq_read-assignment-distributions.tsv', '')
