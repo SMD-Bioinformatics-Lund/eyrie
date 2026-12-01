@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from ..database.utils import get_db_connection
 from ..auth.middleware import get_current_user
+from ..utils.classification import has_analysis, sample_hits
 from ..utils.run_dates import run_date_from_id
 
 logger = logging.getLogger(__name__)
@@ -304,11 +305,9 @@ def calculate_metric_value(samples: List[Dict], metric: str, read_quality_filter
         count = 0
         for sample in samples:
             contaminants = sample.get("flagged_contaminants", [])
-            if contaminants:
-                taxonomic_data = sample.get("taxonomic_data", {})
-                hits = taxonomic_data.get("hits", [])
+            if contaminants and has_analysis(sample):
                 sample_contaminant_abundance = 0
-                for hit in hits:
+                for hit in sample_hits(sample):
                     if hit.get("species") in contaminants:
                         sample_contaminant_abundance += hit.get("abundance", 0)
                 total_abundance += sample_contaminant_abundance

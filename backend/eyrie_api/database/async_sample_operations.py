@@ -4,6 +4,7 @@ import math
 from datetime import datetime
 from typing import Dict, Any, List, Tuple, Optional
 from .utils import get_db_connection
+from ..utils.classification import sample_hits
 
 
 TABLE_FIELDS = [
@@ -185,9 +186,7 @@ async def get_contamination_analysis(sequencing_run_id: str) -> Dict[str, Any]:
         neg_control_species_counts = {}  # species -> {sample_name -> estimated_counts}
         for negative_sample in negative_controls:
             sample_name = negative_sample.get('sample_name') or negative_sample.get('sample_id', 'Unknown')
-            taxonomic_data = negative_sample.get('taxonomic_data', {})
-            hits = taxonomic_data.get('hits', [])
-            for hit in hits:
+            for hit in sample_hits(negative_sample):
                 species = hit.get('species')
                 if species and species.strip():
                     species = species.strip()
@@ -243,11 +242,8 @@ async def get_contamination_analysis(sequencing_run_id: str) -> Dict[str, Any]:
             estimated_counts_list = []
 
             for sample in normal_samples:
-                taxonomic_data = sample.get('taxonomic_data', {})
-                hits = taxonomic_data.get('hits', [])
-
                 # Find this species in the sample's hits
-                for hit in hits:
+                for hit in sample_hits(sample):
                     hit_species = hit.get('species', '').strip()
                     if hit_species == species:
                         abundance = hit.get('abundance', 0)
@@ -376,7 +372,7 @@ async def get_qc_overview_analysis(sequencing_run_id: str) -> Dict[str, Any]:
             # Analyze Sanger matching only if multiple_finds is False and sanger_expected exists
             if multiple_finds is False and sanger_expected:
                 sanger_analysis['total_analyzed'] += 1
-                taxonomic_hits = sample.get('taxonomic_data', {}).get('hits', [])
+                taxonomic_hits = sample_hits(sample)
 
                 if taxonomic_hits:
                     # Get top hit (highest abundance)
@@ -498,7 +494,7 @@ async def get_taxonomic_diversity_analysis(sequencing_run_id: str) -> Dict[str, 
         for sample in samples:
             sample_id = sample.get('sample_id')
             sample_type = sample.get('metadata', {}).get('sample_type')
-            hits = sample.get('taxonomic_data', {}).get('hits', [])
+            hits = sample_hits(sample)
 
             if hits:
                 # Calculate Shannon diversity index
@@ -551,7 +547,7 @@ async def get_positive_control_validation(sequencing_run_id: str) -> Dict[str, A
         for control in positive_controls:
             sample_id = control.get('sample_id')
             metadata = control.get('metadata', {})
-            hits = control.get('taxonomic_data', {}).get('hits', [])
+            hits = sample_hits(control)
 
             # Check if expected species are detected
             expected_species = metadata.get('sanger_expected_species')

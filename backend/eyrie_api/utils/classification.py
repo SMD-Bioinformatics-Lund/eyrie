@@ -19,7 +19,7 @@ def sample_hits(sample: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def has_analysis(sample: Dict[str, Any]) -> bool:
-    return 'hits' in (sample.get('taxonomic_data') or {})
+    return isinstance((sample.get('taxonomic_data') or {}).get('hits'), list)
 
 
 def relative_abundance(hit: Dict[str, Any]) -> float:
