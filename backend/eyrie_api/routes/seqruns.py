@@ -10,7 +10,7 @@ from eyrie_api.database.async_seqrun_operations import upsert_seqrun, find_seqru
 from eyrie_api.database.async_settings_operations import get_spike_settings
 from eyrie_api.models.seqruns import SeqrunCreate
 from eyrie_api.routes.auth import get_current_user
-from eyrie_api.utils.classification import detected_spike
+from eyrie_api.utils.classification import detected_spike, sample_hits
 from eyrie_api.utils.json_encoder import JSONEncoder
 
 router = APIRouter(prefix="/seqruns", tags=["sequencing_runs"])
@@ -265,13 +265,9 @@ async def flag_species_as_contamination(seqrun_id: str, species_name: str, curre
             if not sample_id:
                 continue
 
-            # Check if this sample has the specified species in taxonomic data
-            taxonomic_data = sample.get('taxonomic_data', {})
-            hits = taxonomic_data.get('hits', [])
-
             # Look for the species in the taxonomic hits
             species_found = False
-            for hit in hits:
+            for hit in sample_hits(sample):
                 if hit.get('species', '').strip() == species_name.strip():
                     species_found = True
                     break

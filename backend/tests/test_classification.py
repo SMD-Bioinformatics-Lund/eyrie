@@ -20,13 +20,16 @@ def flags(result, species):
 
 def test_only_analysed_controls_other_than_the_sample_are_compared():
     clinical = sample('s1', [('Escherichia coli', 0.7)])
-    without_results = {'sample_id': 'nc1', 'sample_name': 'NC1'}
+    without_results = [
+        {'sample_id': f'nc{i}', 'sample_name': f'NC{i}', 'taxonomic_data': data}
+        for i, data in ((1, None), (3, {}), (4, {'hits': None}))
+    ]
     without_species = sample('nc2', [])
 
-    result = classify_sample(clinical, [clinical, without_results, without_species], SETTINGS)
+    result = classify_sample(clinical, [clinical, *without_results, without_species], SETTINGS)
 
     assert result['negative_controls'] == ['NC2']
-    assert result['excluded_controls'] == ['NC1']
+    assert result['excluded_controls'] == ['NC1', 'NC3', 'NC4']
     assert flags(result, 'Escherichia coli')['absent_in_controls']
 
 
