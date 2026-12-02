@@ -99,6 +99,21 @@ def test_upload_fails_on_an_invalid_abundance_file(analysis, content, message):
         parse(sample_config(analysis, 'abundance.tsv'))
 
 
+def test_failed_upload_exits_with_an_error(analysis):
+    write(analysis, 'abundance.tsv', '')
+    config = analysis / 'config.yaml'
+    config.write_text(yaml.safe_dump({
+        'sample': {'sample_id': 'barcode01', 'sample_name': 'S1', 'lims_id': 'L1', 'sequencing_run_id': 'RUN',
+                   'classification_type': '16S'},
+        'analysis_output_dirpath': str(analysis), 'results': {'rel_abundance_file': 'abundance.tsv'},
+    }))
+
+    result = CliRunner().invoke(cli, ['upload', '--sample', str(config), '--dry-run'])
+
+    assert result.exit_code == 1
+    assert 'is empty' in result.output
+
+
 def test_unreadable_read_assignment_file_only_skips_probabilities(analysis, capsys):
     write(analysis, 'barcode01_filtered.fastq_rel-abundance.tsv')
     write(analysis, 'barcode01_filtered.fastq_read-assignment-distributions.tsv', '')
