@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Optional
 import glob
 import os
+import sys
 import yaml
 import click
 from emuse.find_files import find_emu_file
@@ -435,13 +436,13 @@ def upload(sample_cnf: Optional[Path], sample_metadata_file: Optional[Path], seq
             click.echo("  popup upload -m sample_metadata.tsv")
             click.echo("  popup upload -s config.yaml -m sample_metadata.tsv")
             click.echo("  popup upload --sequencing-run-id 20250930_1234 --pipeline-datetime-suffix 2025-09-30_09-46-56")
-            return
+            sys.exit(1)
 
         # Validate pipeline-datetime-suffix requirements
         if pipeline_datetime_suffix and not sample_cnf and not sequencing_run_id:
             click.echo("❌ Error: When using --pipeline-datetime-suffix without --sample, --sequencing-run-id must be provided")
             click.echo("\nSee README.md for examples and detailed usage instructions.")
-            return
+            sys.exit(1)
 
         click.echo(f"🔬 Eyrie POPUP - Pipeline Output Processor & UPloader")
 
@@ -467,7 +468,7 @@ def upload(sample_cnf: Optional[Path], sample_metadata_file: Optional[Path], seq
         if seqrun_metadata_file:
             if not sequencing_run_id:
                 click.echo("❌ Error: --sequencing-run-id is required when using --sequencing-run-metadata")
-                return
+                sys.exit(1)
             click.echo(f"\n📋 Processing sequencing run metadata...")
             seqrun_metadata_success = _upload_seqrun_metadata(seqrun_metadata_file, sequencing_run_id, api, username, password, dry_run, verbose)
 
@@ -498,6 +499,10 @@ def upload(sample_cnf: Optional[Path], sample_metadata_file: Optional[Path], seq
         if verbose:
             import traceback
             traceback.print_exc()
+        sys.exit(1)
+
+    if not (sample_success and sample_metadata_success and seqrun_metadata_success and pipeline_success):
+        sys.exit(1)
 
 
 REL_ABUNDANCE_SUFFIX = "rel-abundance.tsv"
