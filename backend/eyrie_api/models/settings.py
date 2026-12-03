@@ -1,5 +1,5 @@
 from typing import List, Optional
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 def strip_species(species: str) -> str:
@@ -47,3 +47,8 @@ class SpikeSpeciesRemove(BaseModel):
 
 class SpikeNormaliser(BaseModel):
     normaliser: Optional[str] = None
+
+
+class ClassificationThresholds(BaseModel):
+    enrichment_fold: float = Field(ge=1, le=10000, allow_inf_nan=False)
+    low_abundance_cutoff: float = Field(ge=0, le=1, allow_inf_nan=False)
