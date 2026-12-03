@@ -36,7 +36,7 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Added the enrichment and low abundance thresholds to the Admin spike settings (`PUT /api/admin/settings/spike-species/thresholds`), used for new sequencing runs
  - Added a Spike Settings card to the run Information tab, where admins can apply the current settings to the run; who applied them, when and the replaced settings are recorded
  - Added `POST /api/seqruns/{seqrun_id}/classification-settings/apply` (admin only), and `classification_settings` to `GET /api/seqruns/{seqrun_id}`
- - Added `reset_review` to `PUT /api/sample/{sample_id}`
+ - Added `reset_review` to `PUT /api/sample/{sample_id}`, and `qc_reset` to its response
  - Added the run's spike settings to the classification view legend, and a note listing flagged species that are not in the current results
 
 ### Fixed
@@ -65,6 +65,8 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Fixed `popup upload` exiting with status 0 when an upload failed or its arguments were invalid; it now exits with status 1
  - Fixed an unreadable read assignment or MultiQC file stopping a sample upload; those metrics are skipped with a warning
  - Fixed re-uploading a sample resetting its QC status, comments, top hit and contaminant flags, metadata and LIMS ID; a re-upload now replaces only the pipeline results and is noted in the sample's QC comments
+ - Fixed re-uploading a sample removing its results, NanoPlot statistics or file links when the upload lacked them; these are kept unless `--force` is used
+ - Fixed re-uploading a sample keeping its QC status when its species or abundances changed; QC goes back to unprocessed and the QC comment says why. An identical re-upload keeps the QC status
  - Fixed `popup upload --sample-metadata --create-missing` sending an empty string as the new sample's comments
  - Fixed `PUT /api/sample/{sample_id}` returning 500 instead of 400 when the sample IDs differ
 
@@ -93,7 +95,7 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Changed the admin area to Users and Spike Species tabs; Admin opens Users, and adding or editing a user stays under the Users tab
  - The backend requires pydantic 2
  - eyrie-popup sends no taxonomic data for samples uploaded without results, so they are not used as negative controls
- - `popup upload --force` resets the QC status, comments and flags of a re-uploaded sample, instead of allowing an upload over existing comments
+ - `popup upload --force` resets the QC status, comments and flags of a re-uploaded sample and removes results not in the upload, instead of allowing an upload over existing comments
  - eyrie-popup updates sample metadata with `PATCH /api/sample/{sample_id}` instead of re-sending the whole sample
 
 ## [0.4.1]
