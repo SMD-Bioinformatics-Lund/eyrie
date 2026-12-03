@@ -1,16 +1,32 @@
-from eyrie_api.database.async_sample_operations import sample_upsert
+from eyrie_api.database.async_sample_operations import reupload_update
 
+HITS = {'hits': [{'species': 'Escherichia coli', 'abundance': 70.0}, {'species': 'Salinibacter ruber', 'abundance': 30.0}]}
+EXISTING = {
+    'sample_id': 's1', 'lims_id': 'LIMS_s1', 'qc': 'passed', 'taxonomic_data': HITS, 'nanoplot': {'processed': {}},
+    'comments': {'qc': [], 'other': 'checked'}, 'flagged_top_hits': ['Escherichia coli'], 'flagged_contaminants': [],
+}
 UPLOAD = {
-    'sample_id': 's1', 'lims_id': 'LIMS_s1', 'taxonomic_data': {'hits': []}, 'qc': 'unprocessed',
+    'sample_id': 's1', 'lims_id': 'LIMS_new', 'qc': 'unprocessed', 'taxonomic_data': HITS, 'nanoplot': None,
     'comments': {'qc': [], 'other': ''}, 'flagged_top_hits': [], 'flagged_contaminants': [], 'metadata': None,
 }
 
 
-def test_reupload_replaces_results_and_keeps_review_work_unless_reset():
-    kept = sample_upsert(UPLOAD)
-    assert set(kept['$set']) == {'taxonomic_data', 'updated_date'}
-    assert set(kept['$setOnInsert']) == {'lims_id', 'qc', 'comments', 'flagged_top_hits', 'flagged_contaminants', 'metadata', 'created_date'}
+def test_reupload_keeps_review_work_and_results_missing_from_the_upload():
+    update = reupload_update(UPLOAD, EXISTING, 'uploader')
+    assert set(update['$set']) == {'taxonomic_data', 'updated_date'}
+    assert update['$push']['comments.qc']['comment'] == 'Results re-uploaded'
 
-    reset = sample_upsert(UPLOAD, reset_review=True)
-    assert set(reset['$set']) == {'taxonomic_data', 'qc', 'comments', 'flagged_top_hits', 'flagged_contaminants', 'updated_date'}
-    assert set(reset['$setOnInsert']) == {'lims_id', 'metadata', 'created_date'}
+    reset = reupload_update(UPLOAD, EXISTING, 'uploader', reset_review=True)
+    assert set(reset['$set']) == {'taxonomic_data', 'nanoplot', 'qc', 'comments', 'flagged_top_hits', 'flagged_contaminants', 'updated_date'}
+    assert reset['$set']['comments']['qc'][-1]['comment'] == 'Results re-uploaded, review reset'
+
+
+def test_qc_is_reset_only_when_the_species_or_abundances_change():
+    changed = {**UPLOAD, 'taxonomic_data': {'hits': [{'species': 'Escherichia coli', 'abundance': 100.0}]}}
+    update = reupload_update(changed, EXISTING, 'uploader')
+    assert update['$set']['qc'] == 'unprocessed'
+    assert 'QC reset' in update['$push']['comments.qc']['comment']
+
+    reordered = {**UPLOAD, 'taxonomic_data': {'hits': HITS['hits'][::-1]}}
+    for unchanged in (reordered, {**UPLOAD, 'taxonomic_data': None}):
+        assert 'qc' not in reupload_update(unchanged, EXISTING, 'uploader')['$set']

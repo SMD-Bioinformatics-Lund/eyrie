@@ -4,7 +4,7 @@ import math
 from datetime import datetime
 from typing import Dict, Any, List, Tuple, Optional
 from .utils import get_db_connection
-from ..utils.classification import sample_hits
+from ..utils.classification import has_analysis, sample_hits, species_key
 
 
 TABLE_FIELDS = [
@@ -65,36 +65,63 @@ REVIEW_FIELDS = {'qc', 'comments', 'flagged_top_hits', 'flagged_contaminants'}
 KEPT_ON_REUPLOAD = REVIEW_FIELDS | {'metadata', 'lims_id'}
 
 
-def sample_upsert(sample_data: Dict[str, Any], reset_review: bool = False) -> Dict[str, Any]:
-    """Replace the pipeline results, keeping review work, metadata and the LIMS ID unless the review is reset."""
-    kept = KEPT_ON_REUPLOAD - REVIEW_FIELDS if reset_review else KEPT_ON_REUPLOAD
+def hit_summary(sample: Dict[str, Any]) -> Optional[List[Tuple[str, Any]]]:
+    """The species and abundances of a sample's results, or None without results."""
+    if not has_analysis(sample):
+        return None
+    return sorted((species_key(hit.get('species')), hit.get('abundance')) for hit in sample_hits(sample))
+
+
+def new_sample(sample_data: Dict[str, Any]) -> Dict[str, Any]:
     now = datetime.now()
-    return {
-        '$set': {**{k: v for k, v in sample_data.items() if k not in kept and k != 'sample_id'}, 'updated_date': now},
-        '$setOnInsert': {**{k: v for k, v in sample_data.items() if k in kept}, 'created_date': now},
+    return {**{k: v for k, v in sample_data.items() if k != 'sample_id'}, 'created_date': now, 'updated_date': now}
+
+
+def reupload_update(sample_data: Dict[str, Any], existing: Dict[str, Any], username: str, reset_review: bool = False) -> Dict[str, Any]:
+    """Replace the pipeline results the upload has, keeping review work, metadata and the LIMS ID.
+
+    Results missing from the upload are kept unless the review is reset. QC goes back to unprocessed
+    when the species or abundances change, and the re-upload is noted in the QC comments.
+    """
+    kept = KEPT_ON_REUPLOAD - REVIEW_FIELDS if reset_review else KEPT_ON_REUPLOAD
+    replaced = {
+        k: v for k, v in sample_data.items()
+        if k not in kept and k != 'sample_id' and (v is not None or reset_review)
     }
+    qc_reset = (
+        not reset_review and 'taxonomic_data' in replaced and existing.get('qc', 'unprocessed') != 'unprocessed'
+        and hit_summary(sample_data) != hit_summary(existing)
+    )
+    if qc_reset:
+        replaced['qc'] = 'unprocessed'
+
+    note = ', review reset' if reset_review else ', QC reset because the species or abundances changed' if qc_reset else ''
+    entry = {'user': username, 'timestamp': datetime.now().isoformat(), 'comment': f'Results re-uploaded{note}'}
+    comments = replaced.get('comments') if reset_review else existing.get('comments')
+    update: Dict[str, Any] = {'$set': {**replaced, 'updated_date': datetime.now()}}
+    if not reset_review and isinstance(comments, dict) and isinstance(comments.get('qc'), list):
+        update['$push'] = {'comments.qc': entry}
+    else:
+        comments = comments if isinstance(comments, dict) else {}
+        qc_comments = comments.get('qc') if isinstance(comments.get('qc'), list) else []
+        update['$set']['comments'] = {'other': '', **comments, 'qc': [*qc_comments, entry]}
+    return update
 
 
-async def upsert_sample(sample_data: Dict[str, Any], username: str, reset_review: bool = False) -> Tuple[str, bool]:
-    """Create the sample, or replace its pipeline results and note the re-upload in its QC history. Returns (id, was_created)."""
+async def upsert_sample(sample_data: Dict[str, Any], username: str, reset_review: bool = False) -> Tuple[str, bool, bool]:
+    """Create the sample, or update it from a re-upload in one write. Returns (id, was_created, qc_reset)."""
     sample_id = sample_data['sample_id']
     async with get_db_connection() as db:
-        result = await db.samples.update_one({'sample_id': sample_id}, sample_upsert(sample_data, reset_review), upsert=True)
-        if result.upserted_id is not None:
-            return str(result.upserted_id), True
+        existing = await db.samples.find_one({'sample_id': sample_id})
+        if existing is None:
+            result = await db.samples.update_one({'sample_id': sample_id}, {'$setOnInsert': new_sample(sample_data)}, upsert=True)
+            if result.upserted_id is not None:
+                return str(result.upserted_id), True, False
+            existing = await db.samples.find_one({'sample_id': sample_id})
 
-        entry = {
-            'user': username,
-            'timestamp': datetime.now().isoformat(),
-            'comment': 'Results re-uploaded' + (', review reset' if reset_review else ''),
-        }
-        pushed = await db.samples.update_one(
-            {'sample_id': sample_id, 'comments': {'$type': 'object'}}, {'$push': {'comments.qc': entry}}
-        )
-        if not pushed.matched_count:
-            await db.samples.update_one({'sample_id': sample_id}, {'$set': {'comments': {'qc': [entry], 'other': ''}}})
-        existing = await db.samples.find_one({'sample_id': sample_id}, {'_id': 1})
-        return str(existing['_id']), False
+        update = reupload_update(sample_data, existing, username, reset_review)
+        await db.samples.update_one({'_id': existing['_id']}, update)
+        return str(existing['_id']), False, 'qc' in update['$set'] and not reset_review
 
 
 async def update_sample_qc(sample_id: str, qc_status: str, comment_text: Optional[str], username: str) -> bool:

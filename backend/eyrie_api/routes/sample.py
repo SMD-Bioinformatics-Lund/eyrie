@@ -42,8 +42,9 @@ async def upsert_sample_endpoint(
     reset_review: bool = False,
     current_user: dict = Depends(require_admin_or_uploader)
 ):
-    """Create a sample, or replace its pipeline results keeping QC, comments, flags, metadata and LIMS ID.
-    With reset_review, QC status, comments and flags are replaced too (requires admin or uploader role)"""
+    """Create a sample, or replace the pipeline results it is sent with, keeping comments, flags, metadata and LIMS ID.
+    QC goes back to unprocessed if the species or abundances change. With reset_review, QC status, comments and
+    flags are replaced too, and results missing from the upload are removed (requires admin or uploader role)"""
     try:
         if sample_data.sample_id != sample_id:
             raise HTTPException(
@@ -52,7 +53,7 @@ async def upsert_sample_endpoint(
             )
 
         sample_dict = sample_data.model_dump()
-        db_id, was_created = await upsert_sample(sample_dict, current_user['username'], reset_review)
+        db_id, was_created, qc_reset = await upsert_sample(sample_dict, current_user['username'], reset_review)
         await freeze_run_settings([sample_dict.get('sequencing_run_id')])
 
         action = "created" if was_created else "updated"
@@ -60,7 +61,8 @@ async def upsert_sample_endpoint(
             "message": f"Sample '{sample_id}' {action} successfully",
             "sample_id": sample_id,
             "database_id": db_id,
-            "created": was_created
+            "created": was_created,
+            "qc_reset": qc_reset
         }
     except HTTPException:
         raise
