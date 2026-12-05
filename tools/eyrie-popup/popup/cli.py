@@ -668,16 +668,17 @@ def test_connection(api: str, username: Optional[str], password: Optional[str]):
 
     client = EyrieAPIClient(api, username, password)
 
-    if client.test_connection():
-        if username and password:
-            if client.authenticate():
-                click.echo("✅ Connection and authentication successful!")
-            else:
-                click.echo("⚠️  Connection successful but authentication failed")
-        else:
-            click.echo("✅ Connection successful (no authentication provided)")
-    else:
+    if not client.test_connection():
         click.echo("❌ Connection failed")
+        sys.exit(1)
+
+    if not (username and password):
+        click.echo("✅ Connection successful (no authentication provided)")
+    elif client.authenticate():
+        click.echo("✅ Connection and authentication successful!")
+    else:
+        click.echo("⚠️  Connection successful but authentication failed")
+        sys.exit(1)
 
 
 
