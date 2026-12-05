@@ -2,7 +2,8 @@ import pytest
 from pydantic import ValidationError
 
 from eyrie_api.models.settings import ClassificationThresholds, SpikeSettings
-from eyrie_api.utils.classification import classify_sample, detected_spike
+from eyrie_api.routes.seqruns import calculate_seqrun_stats
+from eyrie_api.utils.classification import classify_sample, detected_spike, obsolete_flags
 
 SPIKE = 'Salinibacter ruber'
 SETTINGS = {'species': [SPIKE], 'normaliser': SPIKE}
@@ -83,3 +84,15 @@ def test_classification_uses_the_thresholds_frozen_for_the_run():
     assert result['thresholds'] == {'enrichment_fold': 1000, 'low_abundance_cutoff': 0.6}
     assert not flags(result, 'Escherichia coli')['enriched']
     assert flags(result, 'Escherichia coli')['low_abundance']
+
+
+def test_run_statistics_count_flags_on_current_species_apart_from_obsolete_ones():
+    current = {**sample('s1', [('Escherichia coli', 0.9)]), 'flagged_top_hits': ['Escherichia coli']}
+    dropped = {**sample('s2', [('Escherichia coli', 0.9)]),
+               'flagged_top_hits': ['Klebsiella oxytoca'], 'flagged_contaminants': ['Ralstonia pickettii']}
+
+    stats = calculate_seqrun_stats([current, dropped], [SPIKE])
+
+    assert obsolete_flags(dropped) == ['Klebsiella oxytoca', 'Ralstonia pickettii']
+    assert stats['true_hits'] == 1
+    assert stats['obsolete_flag_samples'] == 1
