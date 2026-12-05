@@ -147,6 +147,9 @@
                                 <div class="text-center">
                                     <div class="display-4 text-info">{{ seqrun.true_hits or 0 }}</div>
                                     <div class="text-muted">True Hits</div>
+                                    {% if seqrun.obsolete_flag_samples %}
+                                    <small class="text-muted">{{ seqrun.obsolete_flag_samples }} sample{{ 's' if seqrun.obsolete_flag_samples != 1 }} with flags on species no longer in the results</small>
+                                    {% endif %}
                                 </div>
                             </div>
                             <div class="col-md-2">
