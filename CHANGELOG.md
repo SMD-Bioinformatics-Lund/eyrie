@@ -38,8 +38,11 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Added `POST /api/seqruns/{seqrun_id}/classification-settings/apply` (admin only), and `classification_settings` to `GET /api/seqruns/{seqrun_id}`
  - Added `reset_review` to `PUT /api/sample/{sample_id}`, and `qc_reset` to its response
  - Added the run's spike settings to the classification view legend, and a note listing flagged species that are not in the current results
+ - Added a Clear selected button to that note, so flags on species no longer in the results can be removed
+ - Added `obsolete_flag_samples` to the sequencing run statistics, and a note on the run's Quality Control tab and the sequencing runs table when samples have flags on species no longer in the results
 
 ### Fixed
+ - Fixed True Hits counting samples whose only top hits are no longer in their results
  - Fixed negative control tables on the classification view showing only the 10 most abundant species, which hid low-abundance contaminants
  - Fixed the 4th and 5th columns of every table being hidden on small screens
  - Fixed table action menus opening behind the table header row
