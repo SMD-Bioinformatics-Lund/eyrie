@@ -22,7 +22,7 @@
                 <td>{{ (seqrun.exp_start_time | string)[:16] | replace('T', ' ') if seqrun.exp_start_time else '-' }}</td>
                 <td>{{ total }}</td>
                 <td>{{ seqrun.approved_samples or 0 }}</td>
-                <td>{{ seqrun.true_hits or 0 }}</td>
+                <td>{{ seqrun.true_hits or 0 }}{% if seqrun.obsolete_flag_samples %} <i class="bi bi-exclamation-circle text-muted" title="{{ seqrun.obsolete_flag_samples }} sample{{ 's' if seqrun.obsolete_flag_samples != 1 }} with flags on species no longer in the results"></i>{% endif %}</td>
                 <td class="{{ spike_missing_percent | qc_class('spike_missing_percent') }}" title="{{ total - spikes }} of {{ total }} samples without a detected spike">{{ spikes }}</td>
                 <td>{{ seqrun.pipeline_status or '-' }}</td>
                 <td>{{ (seqrun.created_date | string)[:10] if seqrun.created_date else '-' }}</td>
