@@ -72,6 +72,7 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Fixed contamination analysis, positive control validation, flagging a contaminant across a run and the contaminant abundance trend failing on samples without taxonomic results; the trend leaves these samples out of its average
  - Fixed negative controls uploaded with null hits being compared as controls with no species
  - Fixed `popup upload` exiting with status 0 when an upload failed or its arguments were invalid; it now exits with status 1
+ - Fixed `popup test-connection` exiting with status 0 when the connection or authentication failed; it now exits with status 1
  - Fixed an unreadable read assignment or MultiQC file stopping a sample upload; those metrics are skipped with a warning
  - Fixed re-uploading a sample resetting its QC status, comments, top hit and contaminant flags, metadata and LIMS ID; a re-upload now replaces only the pipeline results and is noted in the sample's QC comments
  - Fixed re-uploading a sample removing its results, NanoPlot statistics or file links when the upload lacked them or sent them empty or in part; these are kept unless `--force` is used
