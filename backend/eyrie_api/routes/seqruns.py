@@ -10,7 +10,7 @@ from eyrie_api.database.async_seqrun_operations import upsert_seqrun, find_seqru
 from eyrie_api.database.async_settings_operations import apply_current_settings_to_run, get_run_settings, settings_for_run
 from eyrie_api.models.seqruns import SeqrunCreate
 from eyrie_api.routes.auth import get_current_user, require_admin
-from eyrie_api.utils.classification import detected_spike, sample_hits
+from eyrie_api.utils.classification import current_flags, detected_spike, obsolete_flags, sample_hits
 from eyrie_api.utils.json_encoder import JSONEncoder
 
 router = APIRouter(prefix="/seqruns", tags=["sequencing_runs"])
@@ -28,7 +28,8 @@ def calculate_seqrun_stats(samples: List[Dict[str, Any]], spike_species: List[st
     approved_samples = sum(1 for sample in samples if sample.get('qc') == 'passed')
     failed_samples = sum(1 for sample in samples if sample.get('qc') == 'failed')
     unprocessed_samples = sum(1 for sample in samples if sample.get('qc') not in ('passed', 'failed'))
-    true_hits = sum(1 for sample in samples if sample.get('flagged_top_hits'))
+    true_hits = sum(1 for sample in samples if current_flags(sample, 'flagged_top_hits'))
+    obsolete_flag_samples = sum(1 for sample in samples if obsolete_flags(sample))
     for sample in samples:
         sample['spike'] = detected_spike(sample, spike_species)
     spikes_detected = sum(1 for sample in samples if sample['spike'])
@@ -39,6 +40,7 @@ def calculate_seqrun_stats(samples: List[Dict[str, Any]], spike_species: List[st
         'failed_samples': failed_samples,
         'unprocessed_samples': unprocessed_samples,
         'true_hits': true_hits,
+        'obsolete_flag_samples': obsolete_flag_samples,
         'spikes_detected': spikes_detected
     }
 

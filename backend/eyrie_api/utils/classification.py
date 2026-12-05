@@ -18,6 +18,17 @@ def sample_hits(sample: Dict[str, Any]) -> List[Dict[str, Any]]:
     return (sample.get('taxonomic_data') or {}).get('hits') or []
 
 
+def current_flags(sample: Dict[str, Any], field: str) -> List[str]:
+    species = {hit.get('species') for hit in sample_hits(sample)}
+    return [flagged for flagged in sample.get(field) or [] if flagged in species]
+
+
+def obsolete_flags(sample: Dict[str, Any]) -> List[str]:
+    species = {hit.get('species') for hit in sample_hits(sample)}
+    flagged = (sample.get('flagged_top_hits') or []) + (sample.get('flagged_contaminants') or [])
+    return [name for name in flagged if name not in species]
+
+
 def has_analysis(sample: Dict[str, Any]) -> bool:
     return isinstance((sample.get('taxonomic_data') or {}).get('hits'), list)
 
