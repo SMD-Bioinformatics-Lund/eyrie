@@ -40,6 +40,10 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Added the run's spike settings to the classification view legend, and a note listing flagged species that are not in the current results
  - Added a Clear selected button to that note, so flags on species no longer in the results can be removed
  - Added `obsolete_flag_samples` to the sequencing run statistics, and a note on the run's Quality Control tab and the sequencing runs table when samples have flags on species no longer in the results
+ - Added a full name to users, set on the admin create and edit user pages and shown in the users table
+ - Added `qc_history` and `species_flag_history` to samples, recording who set each QC status and who added or removed each species flag, and when, including QC and flag changes from re-uploads
+ - Added a QC By column to the samples table and a Flagged By column to the species abundance table, showing initials from the full name (or the username without one), with the full name and date on hover
+ - Added a `reviewed_by` column to the LIMS export, with who set the QC status and the flags, and when
 
 ### Fixed
  - Fixed True Hits counting samples whose only top hits are no longer in their results
