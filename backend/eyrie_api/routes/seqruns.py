@@ -293,7 +293,8 @@ async def flag_species_as_contamination(seqrun_id: str, species_name: str, curre
 
                     # Update the sample with the new flagged contaminant
                     success = await update_sample_species_flags(
-                        sample_id, 
+                        sample_id,
+                        current_user,
                         flagged_contaminants=updated_contaminants,
                         flagged_top_hits=sample.get('flagged_top_hits')  # Keep existing top hits
                     )

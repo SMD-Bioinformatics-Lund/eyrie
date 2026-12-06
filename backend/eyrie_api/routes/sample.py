@@ -53,7 +53,7 @@ async def upsert_sample_endpoint(
             )
 
         sample_dict = sample_data.model_dump()
-        db_id, was_created, qc_reset = await upsert_sample(sample_dict, current_user['username'], reset_review)
+        db_id, was_created, qc_reset = await upsert_sample(sample_dict, current_user, reset_review)
         await freeze_run_settings([sample_dict.get('sequencing_run_id')])
 
         action = "created" if was_created else "updated"
@@ -105,7 +105,7 @@ async def update_qc(
         if qc_data.qc not in ['passed', 'failed', 'unprocessed']:
             raise HTTPException(status_code=400, detail="Invalid QC status")
 
-        success = await update_sample_qc(sample_id, qc_data.qc, qc_data.comment, current_user['username'])
+        success = await update_sample_qc(sample_id, qc_data.qc, qc_data.comment, current_user)
         if not success:
             raise HTTPException(status_code=404, detail="Sample not found")
 
@@ -170,6 +170,7 @@ async def update_species_flags(
     try:
         success = await update_sample_species_flags(
             sample_id,
+            current_user,
             species_flags_data.flagged_contaminants,
             species_flags_data.flagged_top_hits
         )
