@@ -157,3 +157,37 @@ def current_flags_filter(sample, field):
     """The sample's flags in field on species still in its results."""
     species = {hit.get('species') for hit in (sample.get('taxonomic_data') or {}).get('hits') or []}
     return [flagged for flagged in sample.get(field) or [] if flagged in species]
+
+
+def initials_filter(entry):
+    """Initials of the full name in a review entry, e.g. Ryan James Kennedy -> RJK, or the username without one."""
+    if not entry:
+        return '-'
+    full_name = (entry.get('full_name') or '').strip()
+    return ''.join(part[0].upper() for part in full_name.split()) if full_name else entry.get('user') or '-'
+
+
+def reviewer_title_filter(entry):
+    """Full name (or username) and date of a review entry, for hover text."""
+    if not entry:
+        return ''
+    return f"{entry.get('full_name') or entry.get('user')}, {(entry.get('timestamp') or '')[:10]}"
+
+
+def qc_reviewer_filter(sample):
+    """The QC history entry that set the sample's current QC status, if it was recorded."""
+    history = sample.get('qc_history') or []
+    if history and history[-1].get('status') == sample.get('qc'):
+        return history[-1]
+    return None
+
+
+def flag_reviewers_filter(sample):
+    """The history entry that added each current species flag, by species."""
+    current = {(species, 'top_hit') for species in sample.get('flagged_top_hits') or []}
+    current |= {(species, 'contaminant') for species in sample.get('flagged_contaminants') or []}
+    reviewers = {}
+    for entry in sample.get('species_flag_history') or []:
+        if entry.get('action') == 'added' and (entry.get('species'), entry.get('flag')) in current:
+            reviewers[entry['species']] = entry
+    return reviewers
