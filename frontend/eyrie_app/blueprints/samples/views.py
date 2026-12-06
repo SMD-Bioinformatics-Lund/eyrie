@@ -4,13 +4,13 @@ from flask import Blueprint, Response, abort, redirect, render_template, request
 from werkzeug.exceptions import HTTPException
 from ...auth import get_current_user, jwt_required
 from ...utils.sample_filters import CATEGORIES, QC_STATUSES, filter_options, filter_samples
-from ...utils.template_filters import current_flags_filter
+from ...utils.template_filters import current_flags_filter, flag_reviewers_filter, qc_reviewer_filter, reviewer_title_filter
 from ...eyrie import get_samples_from_backend, get_sample_from_backend, update_sample_qc, update_sample_comment, update_sample_category, update_sample_species_flags, create_sample
 
 bp = Blueprint('samples', __name__, url_prefix='', template_folder='templates')
 
 EXPORT_ID_FIELDS = ['lims_id', 'sample_id', 'sample_name']
-EXPORT_COLUMNS = ['sample_id', 'parameter_name', 'parameter_value', 'comment']
+EXPORT_COLUMNS = ['sample_id', 'parameter_name', 'parameter_value', 'comment', 'reviewed_by']
 
 
 def render_samples_page():
@@ -62,9 +62,12 @@ def export_rows(sample, id_field):
     sample_id = sample.get(id_field)
     comments = sample.get('comments') if isinstance(sample.get('comments'), dict) else {}
     qc_comments = '; '.join(c.get('comment', '') for c in comments.get('qc') or [])
-    yield [sample_id, 'qc_status', sample.get('qc'), qc_comments]
-    yield [sample_id, 'top_hits', ', '.join(current_flags_filter(sample, 'flagged_top_hits')), '']
-    yield [sample_id, 'contaminants', ', '.join(current_flags_filter(sample, 'flagged_contaminants')), '']
+    flag_reviewers = flag_reviewers_filter(sample)
+    yield [sample_id, 'qc_status', sample.get('qc'), qc_comments, reviewer_title_filter(qc_reviewer_filter(sample))]
+    for field, name in (('flagged_top_hits', 'top_hits'), ('flagged_contaminants', 'contaminants')):
+        species = current_flags_filter(sample, field)
+        reviewers = dict.fromkeys(reviewer_title_filter(flag_reviewers.get(s)) for s in species if s in flag_reviewers)
+        yield [sample_id, name, ', '.join(species), '', '; '.join(reviewers)]
 
 
 @bp.route("/samples/export", methods=['POST'])
