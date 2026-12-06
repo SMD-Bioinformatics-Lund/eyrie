@@ -33,6 +33,16 @@
                     </div>
 
                     <div class="mb-3">
+                        <label for="full_name" class="form-label">Full Name</label>
+                        <input type="text"
+                               class="form-control"
+                               id="full_name"
+                               name="full_name"
+                               value="{{ form_data.full_name if form_data else '' }}">
+                        <div class="form-text">Initials from the full name are shown for QC decisions and species flags</div>
+                    </div>
+
+                    <div class="mb-3">
                         <label for="password" class="form-label">Password <span class="text-danger">*</span></label>
                         <input type="password"
                                class="form-control"
