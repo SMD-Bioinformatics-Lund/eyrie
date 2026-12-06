@@ -150,7 +150,7 @@ def reupload_update(sample_data: Dict[str, Any], existing: Dict[str, Any], user:
         update['$set']['comments'] = {'other': '', **comments, 'qc': [*qc_comments, entry]}
     history: Dict[str, Any] = {}
     if 'qc' in replaced:
-        history['qc_history'] = review_entry(user, status=replaced['qc'] or 'unprocessed')
+        history['qc_history'] = review_entry(user, status=replaced['qc'] or 'unprocessed', reason='re-upload')
     flags = flag_changes(existing, replaced, user)
     if flags:
         history['species_flag_history'] = {'$each': flags}
