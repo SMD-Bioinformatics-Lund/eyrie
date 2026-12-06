@@ -175,9 +175,9 @@ def reviewer_title_filter(entry):
 
 
 def qc_reviewer_filter(sample):
-    """The QC history entry that set the sample's current QC status, if it was recorded."""
+    """The QC history entry where someone set the sample's current QC status, if it was recorded and not an automatic reset."""
     history = sample.get('qc_history') or []
-    if history and history[-1].get('status') == sample.get('qc'):
+    if history and history[-1].get('status') == sample.get('qc') and not history[-1].get('reason'):
         return history[-1]
     return None
 
