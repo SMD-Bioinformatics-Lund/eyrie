@@ -49,6 +49,8 @@ async def update_existing_user(user_id: str, user_data: UserUpdate, current_user
         update_data = {}
         if user_data.email is not None:
             update_data['email'] = user_data.email
+        if user_data.full_name is not None:
+            update_data['full_name'] = user_data.full_name.strip() or None
         if user_data.role is not None:
             if user_data.role not in ['user', 'admin', 'uploader']:
                 raise HTTPException(status_code=400, detail="Invalid role")

@@ -23,6 +23,7 @@
                     <tr>
                         {{ select_all_header() }}
                         <th>Username</th>
+                        <th>Full Name</th>
                         <th>Email</th>
                         <th>Role</th>
                         <th>Status</th>
@@ -34,6 +35,7 @@
                     <tr>
                         {{ row_checkbox('user_ids', user._id, 'usersForm', user.username) }}
                         <td><a href="{{ url_for('admin.edit_user', user_id=user._id) }}" class="fw-semibold">{{ user.username }}</a></td>
+                        <td>{{ user.full_name or '-' }}</td>
                         <td>{{ user.email }}</td>
                         <td>{{ user.role }}</td>
                         <td class="{{ 'table-success' if user.is_active else 'table-secondary' }}">{% if user.is_active %}Active{% else %}Inactive{% endif %}</td>
@@ -41,7 +43,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="6" class="text-center text-muted py-4">No users found</td>
+                        <td colspan="7" class="text-center text-muted py-4">No users found</td>
                     </tr>
                     {% endfor %}
                 </tbody>
