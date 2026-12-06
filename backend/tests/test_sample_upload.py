@@ -36,7 +36,7 @@ def test_qc_is_reset_only_when_the_species_or_abundances_change():
 def test_qc_and_flag_changes_are_recorded_with_who_made_them():
     reset = reupload_update(UPLOAD, EXISTING, UPLOADER, reset_review=True)
     assert reset['$push']['qc_history'] | {'timestamp': None} == {
-        'status': 'unprocessed', 'user': 'uploader', 'full_name': 'Ada Uploader', 'timestamp': None}
+        'status': 'unprocessed', 'reason': 're-upload', 'user': 'uploader', 'full_name': 'Ada Uploader', 'timestamp': None}
     assert [(e['species'], e['flag'], e['action']) for e in reset['$push']['species_flag_history']['$each']] == [
         ('Escherichia coli', 'top_hit', 'removed')]
     assert 'qc_history' not in reupload_update(UPLOAD, EXISTING, UPLOADER)['$push']
