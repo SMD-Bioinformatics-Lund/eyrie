@@ -13,7 +13,8 @@ from .utils.template_filters import (
     format_number_filter, format_bases_filter, format_quality_filter,
     format_length_filter, qc_badge_class_filter, format_date_filter,
     shannon_diversity_filter, dominant_species_filter, library_concentration_class_filter,
-    qc_class_filter, read_stats_filter, seqrun_date_filter, compact_html_filter
+    qc_class_filter, read_stats_filter, seqrun_date_filter, compact_html_filter,
+    initials_filter, reviewer_title_filter, qc_reviewer_filter, flag_reviewers_filter
 )
 from .blueprints.login.views import bp as login_bp
 from .blueprints.sample.views import bp as sample_bp
@@ -117,6 +118,10 @@ def create_app():
     app.jinja_env.filters['format_length'] = format_length_filter
     app.jinja_env.filters['qc_badge_class'] = qc_badge_class_filter
     app.jinja_env.filters['format_date'] = format_date_filter
+    app.jinja_env.filters['initials'] = initials_filter
+    app.jinja_env.filters['reviewer_title'] = reviewer_title_filter
+    app.jinja_env.filters['qc_reviewer'] = qc_reviewer_filter
+    app.jinja_env.filters['flag_reviewers'] = flag_reviewers_filter
     app.jinja_env.filters['shannon_diversity'] = shannon_diversity_filter
     app.jinja_env.filters['dominant_species'] = dominant_species_filter
     app.jinja_env.filters['library_concentration_class'] = library_concentration_class_filter
