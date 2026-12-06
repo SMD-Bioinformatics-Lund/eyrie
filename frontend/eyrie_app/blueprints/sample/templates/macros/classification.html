@@ -144,25 +144,25 @@
     {% endcall %}
     {{ action_message() }}
     {% if sample and sample.classification_unavailable %}
-    <div class="alert alert-warning small py-2 m-2 mb-0" role="alert">
+    <div class="alert alert-warning small py-2 px-3 mb-0 rounded-0 border-0 border-bottom" role="alert">
         <i class="bi bi-exclamation-triangle me-2"></i>Negative control comparison unavailable. Species are shown without spike and negative control highlighting.
     </div>
     {% elif sample %}
     {% if sample.excluded_controls %}
-    <div class="alert alert-secondary small py-2 m-2 mb-0" role="alert">
+    <div class="alert alert-secondary small py-2 px-3 mb-0 rounded-0 border-0 border-bottom" role="alert">
         <i class="bi bi-info-circle me-2"></i>Not compared with {{ sample.excluded_controls | join(', ') }}: no taxonomic results uploaded.
     </div>
     {% endif %}
     {% if sample.no_normaliser_set %}
-    <div class="alert alert-secondary small py-2 m-2 mb-0" role="alert">
+    <div class="alert alert-secondary small py-2 px-3 mb-0 rounded-0 border-0 border-bottom" role="alert">
         <i class="bi bi-info-circle me-2"></i>Enrichment not checked: no normaliser is set. Species found in negative controls are not marked as enriched.
     </div>
     {% elif sample.normaliser_missing %}
-    <div class="alert alert-secondary small py-2 m-2 mb-0" role="alert">
+    <div class="alert alert-secondary small py-2 px-3 mb-0 rounded-0 border-0 border-bottom" role="alert">
         <i class="bi bi-info-circle me-2"></i>Enrichment not checked: <em>{{ sample.configured_normaliser }}</em> not detected in this sample. Species found in negative controls are not marked as enriched.
     </div>
     {% elif sample.controls_without_normaliser %}
-    <div class="alert alert-secondary small py-2 m-2 mb-0" role="alert">
+    <div class="alert alert-secondary small py-2 px-3 mb-0 rounded-0 border-0 border-bottom" role="alert">
         <i class="bi bi-info-circle me-2"></i>Enrichment not checked against {{ sample.controls_without_normaliser | join(', ') }}: <em>{{ sample.configured_normaliser }}</em> not detected. Species also found there are not marked as enriched (<i class="bi bi-question-circle"></i>).
     </div>
     {% endif %}
@@ -171,7 +171,7 @@
     {% set missing_top_hits = top_hits | reject('in', hit_species) | list %}
     {% set missing_contaminants = contaminants | reject('in', hit_species) | list %}
     {% if missing_top_hits or missing_contaminants %}
-    <form class="alert alert-secondary small py-2 m-2 mb-0 d-flex flex-wrap align-items-center column-gap-3 row-gap-1" role="alert"
+    <form class="alert alert-secondary small py-2 px-3 mb-0 rounded-0 border-0 border-bottom d-flex flex-wrap align-items-center column-gap-3 row-gap-1" role="alert"
           method="post" action="{{ url_for('sample.flag_species', sample_id=sample_id) }}">
         <span><i class="bi bi-info-circle me-2"></i>Flagged but not in the current results:</span>
         {% for species in missing_top_hits %}
