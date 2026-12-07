@@ -214,7 +214,7 @@
                         <td>{{ '%.2f'|format(organism.abundance) }}%</td>
                         <td>{{ '{:,.0f}'.format(organism.estimated_counts) if organism.estimated_counts else '--' }}</td>
                         <td>{{ '%.2f'|format(organism.median_probability) if organism.median_probability is number else '--' }}</td>
-                        {% set flag_entry = flagged_by.get(organism.species) %}
+                        {% set flag_entry = flagged_by.get((organism.species, 'top_hit' if organism.species in top_hits else 'contaminant')) %}
                         <td>{% if flag_entry %}<span class="has-hover" data-bs-toggle="tooltip" title="{{ 'Top hit' if flag_entry.flag == 'top_hit' else 'Contaminant' }}, {{ flag_entry | reviewer_title }}">{{ flag_entry | initials }}</span>{% else %}-{% endif %}</td>
                     </tr>
                     {% else %}

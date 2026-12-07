@@ -183,11 +183,14 @@ def qc_reviewer_filter(sample):
 
 
 def flag_reviewers_filter(sample):
-    """The history entry that added each current species flag, by species."""
-    current = {(species, 'top_hit') for species in sample.get('flagged_top_hits') or []}
-    current |= {(species, 'contaminant') for species in sample.get('flagged_contaminants') or []}
+    """The history entry that last added each current flag, by (species, flag), replaying additions and removals."""
     reviewers = {}
     for entry in sample.get('species_flag_history') or []:
-        if entry.get('action') == 'added' and (entry.get('species'), entry.get('flag')) in current:
-            reviewers[entry['species']] = entry
-    return reviewers
+        key = (entry.get('species'), entry.get('flag'))
+        if entry.get('action') == 'added':
+            reviewers[key] = entry
+        elif entry.get('action') == 'removed':
+            reviewers.pop(key, None)
+    current = {(species, 'top_hit') for species in sample.get('flagged_top_hits') or []}
+    current |= {(species, 'contaminant') for species in sample.get('flagged_contaminants') or []}
+    return {key: entry for key, entry in reviewers.items() if key in current}
