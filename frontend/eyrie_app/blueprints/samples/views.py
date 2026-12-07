@@ -4,6 +4,7 @@ from flask import Blueprint, Response, abort, redirect, render_template, request
 from werkzeug.exceptions import HTTPException
 from ...auth import get_current_user, jwt_required
 from ...utils.sample_filters import CATEGORIES, QC_STATUSES, filter_options, filter_samples
+from ...utils.template_filters import current_flags_filter
 from ...eyrie import get_samples_from_backend, get_sample_from_backend, update_sample_qc, update_sample_comment, update_sample_category, update_sample_species_flags, create_sample
 
 bp = Blueprint('samples', __name__, url_prefix='', template_folder='templates')
@@ -62,8 +63,8 @@ def export_rows(sample, id_field):
     comments = sample.get('comments') if isinstance(sample.get('comments'), dict) else {}
     qc_comments = '; '.join(c.get('comment', '') for c in comments.get('qc') or [])
     yield [sample_id, 'qc_status', sample.get('qc'), qc_comments]
-    yield [sample_id, 'top_hits', ', '.join(sample.get('flagged_top_hits') or []), '']
-    yield [sample_id, 'contaminants', ', '.join(sample.get('flagged_contaminants') or []), '']
+    yield [sample_id, 'top_hits', ', '.join(current_flags_filter(sample, 'flagged_top_hits')), '']
+    yield [sample_id, 'contaminants', ', '.join(current_flags_filter(sample, 'flagged_contaminants')), '']
 
 
 @bp.route("/samples/export", methods=['POST'])
