@@ -25,6 +25,7 @@
                         <th>Run Date</th>
                         <th>Category</th>
                         <th>QC Status</th>
+                        <th title="Who set the QC status">QC By</th>
                         <th>Sequencing Run ID</th>
                         <th>Sample Type</th>
                         <th>Material</th>
@@ -149,6 +150,8 @@
                 <td>{{ sample.sequencing_run_id | seqrun_date or '-' }}</td>
                 <td>{{ sample.metadata.category or '-' }}</td>
                 <td class="{{ {'passed': 'table-success', 'failed': 'table-danger'}.get(sample.qc, '') }}">{{ sample.qc }}</td>
+                {% set qc_by = sample | qc_reviewer %}
+                <td>{% if qc_by %}<span class="has-hover" data-bs-toggle="tooltip" title="{{ qc_by | reviewer_title }}">{{ qc_by | initials }}</span>{% else %}-{% endif %}</td>
                 <td>{{ sample.sequencing_run_id }}</td>
                 <td>{{ sample.metadata.sample_type or '-' }}</td>
                 <td>{{ sample.metadata.material or '-' }}</td>
@@ -175,7 +178,7 @@
         {% endfor %}
     {% else %}
         <tr>
-            <td colspan="20" class="text-center py-4">
+            <td colspan="21" class="text-center py-4">
                 <div class="text-muted">
                     <i class="bi bi-table text-muted" style="font-size: 2rem;"></i>
                     <p class="mt-2">No samples found</p>

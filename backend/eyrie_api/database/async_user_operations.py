@@ -32,6 +32,7 @@ async def create_user(user_data: Any) -> Dict[str, Any]:
         user = {
             'username': user_data.username,
             'email': user_data.email,
+            'full_name': (user_data.full_name or '').strip() or None,
             'password_hash': generate_password_hash(user_data.password),
             'role': user_data.role,
             'created_date': datetime.now(),

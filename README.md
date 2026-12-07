@@ -149,7 +149,7 @@ eyrie/
 - `GET /api/sample/{sample_id}/negative-controls` - Get negative control samples
 - `POST /api/samples` - Create new sample (admin/uploader only)
 - `PUT /api/samples/{sample_id}` - Create or update sample (admin/uploader only)
-- `PATCH /api/samples/{sample_id}` - Partially update sample (admin/uploader only)
+- `PATCH /api/samples/{sample_id}` - Update a sample's name, LIMS ID, classification, pipeline software or metadata (admin/uploader only)
 - `PUT /api/samples/{sample_id}/qc` - Update QC status
 - `PUT /api/samples/{sample_id}/comment` - Update comments
 - `PUT /api/samples/{sample_id}/species-flags` - Update species flags

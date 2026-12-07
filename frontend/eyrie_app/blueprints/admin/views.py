@@ -59,6 +59,7 @@ def create_user():
         data = {
             'username': request.form.get('username'),
             'email': request.form.get('email'),
+            'full_name': request.form.get('full_name', ''),
             'password': request.form.get('password'),
             'role': request.form.get('role', 'user')
         }
@@ -130,6 +131,7 @@ def edit_user(user_id):
 
         data = {
             'email': request.form.get('email'),
+            'full_name': request.form.get('full_name', ''),
             'role': request.form.get('role'),
             'is_active': 'is_active' in request.form
         }

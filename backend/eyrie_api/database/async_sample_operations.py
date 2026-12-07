@@ -11,14 +11,15 @@ TABLE_FIELDS = [
     'sample_id', 'sample_name', 'lims_id', 'sequencing_run_id', 'classification', 'qc', 'metadata',
     'comments', 'flagged_top_hits', 'flagged_contaminants', 'created_date', 'updated_date',
     'nanoplot.processed.nanostats', 'nanoplot.unprocessed.nanostats', 'taxonomic_data.hits.species',
-    'taxonomic_data.hits.abundance', 'taxonomic_data.hits.relative_abundance',
+    'taxonomic_data.hits.abundance', 'taxonomic_data.hits.relative_abundance', 'species_flag_history',
 ]
+TABLE_PROJECTION = {**{field: 1 for field in TABLE_FIELDS}, 'qc_history': {'$slice': -1}}
 
 
 async def get_all_samples(sequencing_run_id: Optional[str] = None, table_fields: bool = False) -> List[Dict[str, Any]]:
     """Get all samples, optionally for one sequencing run and only the samples table fields."""
     query = {'sequencing_run_id': sequencing_run_id} if sequencing_run_id else {}
-    projection = {field: 1 for field in TABLE_FIELDS} if table_fields else None
+    projection = TABLE_PROJECTION if table_fields else None
     async with get_db_connection() as db:
         cursor = db.samples.find(query, projection)
         return await cursor.to_list(length=None)
@@ -64,6 +65,23 @@ async def update_sample(sample_id: str, update_data: Dict[str, Any]) -> bool:
 REVIEW_FIELDS = {'qc', 'comments', 'flagged_top_hits', 'flagged_contaminants'}
 KEPT_ON_REUPLOAD = REVIEW_FIELDS | {'metadata', 'lims_id'}
 MERGED_ON_REUPLOAD = {'files', 'nanoplot'}
+FLAG_FIELDS = {'flagged_top_hits': 'top_hit', 'flagged_contaminants': 'contaminant'}
+
+
+def review_entry(user: Dict[str, Any], **fields: Any) -> Dict[str, Any]:
+    return {**fields, 'user': user['username'], 'full_name': user.get('full_name'), 'timestamp': datetime.now().isoformat()}
+
+
+def flag_changes(existing: Dict[str, Any], flags: Dict[str, Any], user: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """History entries for the species added to or removed from each flag list being set."""
+    entries = []
+    for field, flag in FLAG_FIELDS.items():
+        if field not in flags:
+            continue
+        before, after = existing.get(field) or [], flags[field] or []
+        entries += [review_entry(user, species=s, flag=flag, action='added') for s in after if s not in before]
+        entries += [review_entry(user, species=s, flag=flag, action='removed') for s in before if s not in after]
+    return entries
 
 
 def hit_summary(sample: Dict[str, Any]) -> Optional[List[Tuple[str, Any]]]:
@@ -99,7 +117,7 @@ def new_sample(sample_data: Dict[str, Any]) -> Dict[str, Any]:
     return {**{k: v for k, v in sample_data.items() if k != 'sample_id'}, 'created_date': now, 'updated_date': now}
 
 
-def reupload_update(sample_data: Dict[str, Any], existing: Dict[str, Any], username: str, reset_review: bool = False) -> Dict[str, Any]:
+def reupload_update(sample_data: Dict[str, Any], existing: Dict[str, Any], user: Dict[str, Any], reset_review: bool = False) -> Dict[str, Any]:
     """Replace the pipeline results the upload has, keeping review work, metadata and the LIMS ID.
 
     Results missing from the upload are kept unless the review is reset. QC goes back to unprocessed
@@ -121,7 +139,7 @@ def reupload_update(sample_data: Dict[str, Any], existing: Dict[str, Any], usern
         replaced['qc'] = 'unprocessed'
 
     note = ', review reset' if reset_review else ', QC reset because the species or abundances changed' if qc_reset else ''
-    entry = {'user': username, 'timestamp': datetime.now().isoformat(), 'comment': f'Results re-uploaded{note}'}
+    entry = {'user': user['username'], 'timestamp': datetime.now().isoformat(), 'comment': f'Results re-uploaded{note}'}
     comments = replaced.get('comments') if reset_review else existing.get('comments')
     update: Dict[str, Any] = {'$set': {**replaced, 'updated_date': datetime.now()}}
     if not reset_review and isinstance(comments, dict) and isinstance(comments.get('qc'), list):
@@ -130,10 +148,18 @@ def reupload_update(sample_data: Dict[str, Any], existing: Dict[str, Any], usern
         comments = comments if isinstance(comments, dict) else {}
         qc_comments = comments.get('qc') if isinstance(comments.get('qc'), list) else []
         update['$set']['comments'] = {'other': '', **comments, 'qc': [*qc_comments, entry]}
+    history: Dict[str, Any] = {}
+    if 'qc' in replaced:
+        history['qc_history'] = review_entry(user, status=replaced['qc'] or 'unprocessed', reason='re-upload')
+    flags = flag_changes(existing, replaced, user)
+    if flags:
+        history['species_flag_history'] = {'$each': flags}
+    if history:
+        update.setdefault('$push', {}).update(history)
     return update
 
 
-async def upsert_sample(sample_data: Dict[str, Any], username: str, reset_review: bool = False) -> Tuple[str, bool, bool]:
+async def upsert_sample(sample_data: Dict[str, Any], user: Dict[str, Any], reset_review: bool = False) -> Tuple[str, bool, bool]:
     """Create the sample, or update it from a re-upload in one write. Returns (id, was_created, qc_reset)."""
     sample_id = sample_data['sample_id']
     async with get_db_connection() as db:
@@ -144,20 +170,23 @@ async def upsert_sample(sample_data: Dict[str, Any], username: str, reset_review
                 return str(result.upserted_id), True, False
             existing = await db.samples.find_one({'sample_id': sample_id})
 
-        update = reupload_update(sample_data, existing, username, reset_review)
+        update = reupload_update(sample_data, existing, user, reset_review)
         await db.samples.update_one({'_id': existing['_id']}, update)
         return str(existing['_id']), False, 'qc' in update['$set'] and not reset_review
 
 
-async def update_sample_qc(sample_id: str, qc_status: str, comment_text: Optional[str], username: str) -> bool:
-    """Update sample QC status and optionally append a QC comment."""
-    update_op: Dict[str, Any] = {'$set': {'qc': qc_status, 'updated_date': datetime.now()}}
+async def update_sample_qc(sample_id: str, qc_status: str, comment_text: Optional[str], user: Dict[str, Any]) -> bool:
+    """Update sample QC status, recording who set it, and optionally append a QC comment."""
+    update_op: Dict[str, Any] = {
+        '$set': {'qc': qc_status, 'updated_date': datetime.now()},
+        '$push': {'qc_history': review_entry(user, status=qc_status)},
+    }
     if comment_text:
-        update_op['$push'] = {'comments.qc': {
-            'user': username,
+        update_op['$push']['comments.qc'] = {
+            'user': user['username'],
             'timestamp': datetime.now().isoformat(),
             'comment': comment_text
-        }}
+        }
     async with get_db_connection() as db:
         result = await db.samples.update_one({'sample_id': sample_id}, update_op)
     return result.matched_count > 0
@@ -191,23 +220,26 @@ async def update_sample_comment(sample_id: str, qc_comment: Optional[str], other
 
 async def update_sample_species_flags(
     sample_id: str,
+    user: Dict[str, Any],
     flagged_contaminants: Optional[List] = None,
     flagged_top_hits: Optional[List] = None
 ) -> bool:
-    """Update sample species flags (contaminants and/or top hits)."""
+    """Update sample species flags (contaminants and/or top hits), recording who added or removed each flag."""
+    update_data: Dict[str, Any] = {'updated_date': datetime.now()}
+    if flagged_contaminants is not None:
+        update_data['flagged_contaminants'] = flagged_contaminants
+    if flagged_top_hits is not None:
+        update_data['flagged_top_hits'] = flagged_top_hits
+
     async with get_db_connection() as db:
-        update_data = {'updated_date': datetime.now()}
-
-        if flagged_contaminants is not None:
-            update_data['flagged_contaminants'] = flagged_contaminants
-
-        if flagged_top_hits is not None:
-            update_data['flagged_top_hits'] = flagged_top_hits
-
-        result = await db.samples.update_one(
-            {'sample_id': sample_id},
-            {'$set': update_data}
-        )
+        existing = await db.samples.find_one({'sample_id': sample_id}, {field: 1 for field in FLAG_FIELDS})
+        if existing is None:
+            return False
+        update_op: Dict[str, Any] = {'$set': update_data}
+        changes = flag_changes(existing, update_data, user)
+        if changes:
+            update_op['$push'] = {'species_flag_history': {'$each': changes}}
+        result = await db.samples.update_one({'_id': existing['_id']}, update_op)
         return result.matched_count > 0
 
 

@@ -144,25 +144,25 @@
     {% endcall %}
     {{ action_message() }}
     {% if sample and sample.classification_unavailable %}
-    <div class="alert alert-warning small py-2 m-2 mb-0" role="alert">
+    <div class="alert alert-warning small py-2 px-3 mb-0 rounded-0 border-0 border-bottom" role="alert">
         <i class="bi bi-exclamation-triangle me-2"></i>Negative control comparison unavailable. Species are shown without spike and negative control highlighting.
     </div>
     {% elif sample %}
     {% if sample.excluded_controls %}
-    <div class="alert alert-secondary small py-2 m-2 mb-0" role="alert">
+    <div class="alert alert-secondary small py-2 px-3 mb-0 rounded-0 border-0 border-bottom" role="alert">
         <i class="bi bi-info-circle me-2"></i>Not compared with {{ sample.excluded_controls | join(', ') }}: no taxonomic results uploaded.
     </div>
     {% endif %}
     {% if sample.no_normaliser_set %}
-    <div class="alert alert-secondary small py-2 m-2 mb-0" role="alert">
+    <div class="alert alert-secondary small py-2 px-3 mb-0 rounded-0 border-0 border-bottom" role="alert">
         <i class="bi bi-info-circle me-2"></i>Enrichment not checked: no normaliser is set. Species found in negative controls are not marked as enriched.
     </div>
     {% elif sample.normaliser_missing %}
-    <div class="alert alert-secondary small py-2 m-2 mb-0" role="alert">
+    <div class="alert alert-secondary small py-2 px-3 mb-0 rounded-0 border-0 border-bottom" role="alert">
         <i class="bi bi-info-circle me-2"></i>Enrichment not checked: <em>{{ sample.configured_normaliser }}</em> not detected in this sample. Species found in negative controls are not marked as enriched.
     </div>
     {% elif sample.controls_without_normaliser %}
-    <div class="alert alert-secondary small py-2 m-2 mb-0" role="alert">
+    <div class="alert alert-secondary small py-2 px-3 mb-0 rounded-0 border-0 border-bottom" role="alert">
         <i class="bi bi-info-circle me-2"></i>Enrichment not checked against {{ sample.controls_without_normaliser | join(', ') }}: <em>{{ sample.configured_normaliser }}</em> not detected. Species also found there are not marked as enriched (<i class="bi bi-question-circle"></i>).
     </div>
     {% endif %}
@@ -171,7 +171,7 @@
     {% set missing_top_hits = top_hits | reject('in', hit_species) | list %}
     {% set missing_contaminants = contaminants | reject('in', hit_species) | list %}
     {% if missing_top_hits or missing_contaminants %}
-    <form class="alert alert-secondary small py-2 m-2 mb-0 d-flex flex-wrap align-items-center column-gap-3 row-gap-1" role="alert"
+    <form class="alert alert-secondary small py-2 px-3 mb-0 rounded-0 border-0 border-bottom d-flex flex-wrap align-items-center column-gap-3 row-gap-1" role="alert"
           method="post" action="{{ url_for('sample.flag_species', sample_id=sample_id) }}">
         <span><i class="bi bi-info-circle me-2"></i>Flagged but not in the current results:</span>
         {% for species in missing_top_hits %}
@@ -193,10 +193,12 @@
                         <th>Abundance</th>
                         <th>Estimated Counts</th>
                         <th title="Median probability that a read was assigned to this species (Emu)">Prob</th>
+                        <th title="Who marked the species as a top hit or contaminant">Flagged By</th>
                     </tr>
                 </thead>
                 <tbody id="contaminationTableBody">
                     {% set thresholds = sample.classification_thresholds %}
+                    {% set flagged_by = sample | flag_reviewers %}
                     {% for organism in hits %}
                     {% set is_spike = organism.spike or sample.spike == organism.species %}
                     {% set row_class = 'table-success' if organism.species in top_hits else 'table-danger' if organism.species in contaminants else 'table-info' if is_spike else 'table-warning' if organism.highlight == 'not_in_control' else '' %}
@@ -212,10 +214,12 @@
                         <td>{{ '%.2f'|format(organism.abundance) }}%</td>
                         <td>{{ '{:,.0f}'.format(organism.estimated_counts) if organism.estimated_counts else '--' }}</td>
                         <td>{{ '%.2f'|format(organism.median_probability) if organism.median_probability is number else '--' }}</td>
+                        {% set flag_entry = flagged_by.get((organism.species, 'top_hit' if organism.species in top_hits else 'contaminant')) %}
+                        <td>{% if flag_entry %}<span class="has-hover" data-bs-toggle="tooltip" title="{{ 'Top hit' if flag_entry.flag == 'top_hit' else 'Contaminant' }}, {{ flag_entry | reviewer_title }}">{{ flag_entry | initials }}</span>{% else %}-{% endif %}</td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="5" class="text-center text-muted py-4">No taxonomic data available</td>
+                        <td colspan="6" class="text-center text-muted py-4">No taxonomic data available</td>
                     </tr>
                     {% endfor %}
                 </tbody>
