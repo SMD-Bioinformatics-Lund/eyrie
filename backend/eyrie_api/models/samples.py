@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from typing import Optional, List, Dict, Any, Literal
 from datetime import datetime
 
@@ -36,17 +36,12 @@ class SampleCreate(BaseModel):
     metadata: Optional[Dict[str, Any]] = None
 
 class SampleUpdate(BaseModel):
+    """Fields a PATCH may change. QC, comments and flags have their own endpoints, which record who changed them,
+    and results are replaced by re-uploading, which resets QC when they change."""
+    model_config = ConfigDict(extra='forbid')
+
     sample_name: Optional[str] = None
     lims_id: Optional[str] = None
     classification: Optional[str] = None
     pipeline_software: Optional[str] = None
-    qc: Optional[str] = None
-    comments: Optional[Dict[str, Any]] = None
-    files: Optional[Dict[str, Any]] = None
-    taxonomic_data: Optional[Dict[str, Any]] = None
-    flagged_contaminants: Optional[List[str]] = None
-    flagged_top_hits: Optional[List[str]] = None
-    nanoplot: Optional[Dict[str, Any]] = None
-    classification_qc: Optional[Dict[str, Any]] = None
-    spike: Optional[str] = None
     metadata: Optional[Dict[str, Any]] = None
