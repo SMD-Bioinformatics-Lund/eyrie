@@ -65,8 +65,8 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Fixed `popup upload` exiting with status 0 when an upload failed or its arguments were invalid; it now exits with status 1
  - Fixed an unreadable read assignment or MultiQC file stopping a sample upload; those metrics are skipped with a warning
  - Fixed re-uploading a sample resetting its QC status, comments, top hit and contaminant flags, metadata and LIMS ID; a re-upload now replaces only the pipeline results and is noted in the sample's QC comments
- - Fixed re-uploading a sample removing its results, NanoPlot statistics or file links when the upload lacked them; these are kept unless `--force` is used
- - Fixed re-uploading a sample keeping its QC status when its species or abundances changed; QC goes back to unprocessed and the QC comment says why. An identical re-upload keeps the QC status
+ - Fixed re-uploading a sample removing its results, NanoPlot statistics or file links when the upload lacked them or sent them empty or in part; these are kept unless `--force` is used
+ - Fixed re-uploading a sample keeping its QC status when its species or relative abundances changed; QC goes back to unprocessed and the QC comment says why. An identical re-upload keeps the QC status
  - Fixed `popup upload --sample-metadata --create-missing` sending an empty string as the new sample's comments
  - Fixed `PUT /api/sample/{sample_id}` returning 500 instead of 400 when the sample IDs differ
 
