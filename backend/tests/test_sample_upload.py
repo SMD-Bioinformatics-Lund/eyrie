@@ -30,3 +30,15 @@ def test_qc_is_reset_only_when_the_species_or_abundances_change():
     reordered = {**UPLOAD, 'taxonomic_data': {'hits': HITS['hits'][::-1]}}
     for unchanged in (reordered, {**UPLOAD, 'taxonomic_data': None}):
         assert 'qc' not in reupload_update(unchanged, EXISTING, 'uploader')['$set']
+
+
+def test_qc_reset_compares_unrounded_abundances():
+    def hits(first):
+        return {'hits': [
+            {'species': 'Escherichia coli', 'abundance': 70.0, 'relative_abundance': first},
+            {'species': 'Salinibacter ruber', 'abundance': 30.0, 'relative_abundance': 0.3},
+        ]}
+    existing = {**EXISTING, 'taxonomic_data': hits(0.70001)}
+    update = reupload_update({**UPLOAD, 'taxonomic_data': hits(0.70004)}, existing, 'uploader')
+    assert update['$set']['qc'] == 'unprocessed'
+
