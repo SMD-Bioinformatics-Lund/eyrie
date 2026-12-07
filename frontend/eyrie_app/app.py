@@ -13,7 +13,7 @@ from .utils.template_filters import (
     format_number_filter, format_bases_filter, format_quality_filter,
     format_length_filter, qc_badge_class_filter, format_date_filter,
     shannon_diversity_filter, dominant_species_filter, library_concentration_class_filter,
-    qc_class_filter, read_stats_filter, seqrun_date_filter, compact_html_filter
+    qc_class_filter, read_stats_filter, seqrun_date_filter, compact_html_filter, current_flags_filter
 )
 from .blueprints.login.views import bp as login_bp
 from .blueprints.sample.views import bp as sample_bp
@@ -124,6 +124,7 @@ def create_app():
     app.jinja_env.filters['read_stats'] = read_stats_filter
     app.jinja_env.filters['seqrun_date'] = seqrun_date_filter
     app.jinja_env.filters['compact_html'] = compact_html_filter
+    app.jinja_env.filters['current_flags'] = current_flags_filter
     app.jinja_env.globals['url_with_args'] = url_with_args
 
     # Add template context processor for version information
