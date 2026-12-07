@@ -1,3 +1,4 @@
+from eyrie_app.blueprints.samples.views import export_rows
 from eyrie_app.utils.template_filters import flag_reviewers_filter, qc_reviewer_filter
 
 
@@ -36,3 +37,17 @@ def test_qc_reviewer_ignores_resets_on_re_upload():
     assert qc_reviewer_filter(SAMPLE)['user'] == 'qc'
     assert qc_reviewer_filter(reset) is None
 
+
+def test_export_lists_each_current_flag_with_its_reviewer():
+    assert list(export_rows(SAMPLE, 'lims_id')) == [
+        ['L1', 'qc_status', 'passed', '', 'Q C', '2026-12-07T10:00:00'],
+        ['L1', 'top_hits', 'A', '', 'second', 'second-time'],
+        ['L1', 'top_hits', 'B', '', 'unknown', ''],
+        ['L1', 'contaminants', 'A', '', 'contaminant', 'contaminant-time'],
+    ]
+    unreviewed = {'lims_id': 'L2', 'qc': 'unprocessed'}
+    assert list(export_rows(unreviewed, 'lims_id')) == [
+        ['L2', 'qc_status', 'unprocessed', '', '', ''],
+        ['L2', 'top_hits', '', '', '', ''],
+        ['L2', 'contaminants', '', '', '', ''],
+    ]
