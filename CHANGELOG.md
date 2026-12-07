@@ -43,6 +43,7 @@ All notable changes to the Eyrie sample management system will be documented in 
 
 ### Fixed
  - Fixed True Hits counting samples whose only top hits are no longer in their results
+ - Fixed the samples table and LIMS export listing top hits and contaminants that are no longer in the sample's results
  - Fixed negative control tables on the classification view showing only the 10 most abundant species, which hid low-abundance contaminants
  - Fixed the 4th and 5th columns of every table being hidden on small screens
  - Fixed table action menus opening behind the table header row
