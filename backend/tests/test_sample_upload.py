@@ -42,3 +42,22 @@ def test_qc_reset_compares_unrounded_abundances():
     update = reupload_update({**UPLOAD, 'taxonomic_data': hits(0.70004)}, existing, 'uploader')
     assert update['$set']['qc'] == 'unprocessed'
 
+
+def test_reupload_keeps_file_links_and_stats_the_upload_lacks():
+    existing = {
+        **EXISTING,
+        'files': {'krona': 'krona/s1.html', 'fastqc': 'fastqc/s1.html'},
+        'nanoplot': {'processed': {'files': {'scatter': 'p.html'}, 'nanostats': {'mean_read_quality': 12.0}}},
+    }
+    upload = {
+        **UPLOAD,
+        'files': {'krona': 'krona/s1_v2.html'},
+        'nanoplot': {'processed': {'files': {}, 'nanostats': None}, 'unprocessed': {'files': {'scatter': 'u.html'}, 'nanostats': None}},
+    }
+    update = reupload_update(upload, existing, 'uploader')
+    assert update['$set']['files.krona'] == 'krona/s1_v2.html'
+    assert update['$set']['nanoplot.unprocessed'] == {'files': {'scatter': 'u.html'}}
+    assert not {'files', 'files.fastqc', 'nanoplot', 'nanoplot.processed'} & update['$set'].keys()
+
+    assert 'files' not in reupload_update({**UPLOAD, 'files': {}}, existing, 'uploader')['$set']
+    assert reupload_update({**UPLOAD, 'files': {}}, existing, 'uploader', reset_review=True)['$set']['files'] == {}
