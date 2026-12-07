@@ -156,8 +156,8 @@
                 {{ qc_stat_cell(stats.reads, 'reads', '{:,.0f}') }}
                 {{ qc_stat_cell(stats.filtered_percent, 'filtered_percent', '{:.1f}%') }}
                 {{ qc_stat_cell(stats.quality, 'quality', '{:.1f}') }}
-                {{ hover_list_cell(sample.flagged_top_hits or []) }}
-                {{ hover_list_cell(sample.flagged_contaminants or []) }}
+                {{ hover_list_cell(sample | current_flags('flagged_top_hits')) }}
+                {{ hover_list_cell(sample | current_flags('flagged_contaminants')) }}
                 <td data-sort-value="{{ qc_comments|length }}">
                     {% if qc_comments %}
                         <a href="{{ overview_url }}#qcCommentsContainer" class="has-hover" data-bs-toggle="tooltip" title="{% for c in qc_comments %}{{ c.timestamp[:10] }} {{ c.user }}: {{ c.comment }}{% if not loop.last %}&#10;{% endif %}{% endfor %}">{{ qc_comments|length }} {{ comment_preview(qc_comments[-1].comment, qc_comments|length > 1) }}</a>
