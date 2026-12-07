@@ -28,6 +28,7 @@ def group_samples_by_seqrun(samples):
         'failed_samples': 0,
         'unprocessed_samples': 0,
         'true_hits': 0,
+        'obsolete_flag_samples': 0,
         'spikes_detected': 0,
         'pipeline_status': 'completed',
         'created_date': None,
@@ -53,8 +54,13 @@ def group_samples_by_seqrun(samples):
         elif sample.get('qc') not in ('approved', 'passed', 'failed'):
             seqrun_data['unprocessed_samples'] += 1
 
-        if sample.get('flagged_top_hits'):
+        hit_species = {hit.get('species') for hit in (sample.get('taxonomic_data') or {}).get('hits') or []}
+        top_hits = set(sample.get('flagged_top_hits') or [])
+        flagged = top_hits | set(sample.get('flagged_contaminants') or [])
+        if top_hits & hit_species:
             seqrun_data['true_hits'] += 1
+        if flagged - hit_species:
+            seqrun_data['obsolete_flag_samples'] += 1
 
         if sample.get('spike'):
             seqrun_data['spikes_detected'] += 1

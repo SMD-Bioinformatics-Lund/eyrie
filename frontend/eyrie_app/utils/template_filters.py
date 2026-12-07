@@ -151,3 +151,9 @@ def qc_class_filter(value, metric):
         if (value < threshold) if operator == '<' else (value > threshold):
             return f'table-{level}'
     return ''
+
+
+def current_flags_filter(sample, field):
+    """The sample's flags in field on species still in its results."""
+    species = {hit.get('species') for hit in (sample.get('taxonomic_data') or {}).get('hits') or []}
+    return [flagged for flagged in sample.get(field) or [] if flagged in species]
