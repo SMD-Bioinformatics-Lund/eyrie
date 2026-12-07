@@ -1,4 +1,8 @@
+import pytest
+from pydantic import ValidationError
+
 from eyrie_api.database.async_sample_operations import flag_changes, reupload_update
+from eyrie_api.models.samples import SampleUpdate
 
 UPLOADER = {'username': 'uploader', 'full_name': 'Ada Uploader'}
 HITS = {'hits': [{'species': 'Escherichia coli', 'abundance': 70.0}, {'species': 'Salinibacter ruber', 'abundance': 30.0}]}
@@ -75,3 +79,11 @@ def test_reupload_keeps_file_links_and_stats_the_upload_lacks():
 
     assert 'files' not in reupload_update({**UPLOAD, 'files': {}}, existing, UPLOADER)['$set']
     assert reupload_update({**UPLOAD, 'files': {}}, existing, UPLOADER, reset_review=True)['$set']['files'] == {}
+
+
+def test_patch_cannot_change_review_work_or_results():
+    for field in ('qc', 'comments', 'flagged_top_hits', 'flagged_contaminants', 'taxonomic_data', 'files', 'nanoplot'):
+        with pytest.raises(ValidationError):
+            SampleUpdate(**{field: None})
+    assert SampleUpdate(lims_id='L1', metadata={'category': 'test'}).model_dump(exclude_unset=True) == {
+        'lims_id': 'L1', 'metadata': {'category': 'test'}}
