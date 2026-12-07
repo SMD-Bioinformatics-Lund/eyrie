@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from eyrie_api.models.settings import SpikeSettings
+from eyrie_api.models.settings import ClassificationThresholds, SpikeSettings
 from eyrie_api.utils.classification import classify_sample, detected_spike
 
 SPIKE = 'Salinibacter ruber'
@@ -65,3 +65,21 @@ def test_spike_settings_are_validated_ignoring_case():
     for species, normaliser in (([SPIKE, SPIKE.upper()], None), ([SPIKE, ' '], None), ([SPIKE], 'Imtechella halotolerans')):
         with pytest.raises(ValidationError):
             SpikeSettings(species=species, normaliser=normaliser)
+
+
+@pytest.mark.parametrize('fold, cutoff', [(0, 0.005), (float('nan'), 0.005), (25, 1.5), (25, -0.1)])
+def test_unusable_thresholds_are_rejected(fold, cutoff):
+    with pytest.raises(ValidationError):
+        ClassificationThresholds(enrichment_fold=fold, low_abundance_cutoff=cutoff)
+
+
+def test_classification_uses_the_thresholds_frozen_for_the_run():
+    run_settings = {**SETTINGS, 'enrichment_fold': 1000, 'low_abundance_cutoff': 0.6}
+    result = classify_sample(
+        sample('s1', [('Escherichia coli', 0.5), (SPIKE, 0.1)]),
+        [sample('nc1', [('Escherichia coli', 0.001), (SPIKE, 0.1)])],
+        run_settings,
+    )
+    assert result['thresholds'] == {'enrichment_fold': 1000, 'low_abundance_cutoff': 0.6}
+    assert not flags(result, 'Escherichia coli')['enriched']
+    assert flags(result, 'Escherichia coli')['low_abundance']

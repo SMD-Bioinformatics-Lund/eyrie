@@ -321,6 +321,26 @@ def clear_spike_normaliser():
     return save_spike_normaliser(None, 'Cleared the normalising species.')
 
 
+@bp.route("/admin/settings/spike-species/thresholds", methods=['POST'])
+@jwt_required
+@admin_required
+def set_classification_thresholds():
+    try:
+        thresholds = {
+            'enrichment_fold': float(request.form.get('enrichment_fold', '')),
+            'low_abundance_cutoff': round(float(request.form.get('low_abundance_percent', '')) / 100, 8),
+        }
+        if not (1 <= thresholds['enrichment_fold'] <= 10000 and 0 <= thresholds['low_abundance_cutoff'] <= 1):
+            raise ValueError
+    except ValueError:
+        flash('Enter an enrichment fold from 1 to 10000 and a low abundance cutoff from 0 to 100%.', 'warning')
+        return redirect(url_for('admin.spike_species'))
+    response = spike_settings_request('PUT', '/thresholds', thresholds)
+    if not spike_settings_failed(response, 'update the thresholds'):
+        flash('Updated the thresholds for new sequencing runs.', 'success')
+    return redirect(url_for('admin.spike_species'))
+
+
 @bp.route("/api/admin/users", methods=['GET'])
 @jwt_required
 @admin_required

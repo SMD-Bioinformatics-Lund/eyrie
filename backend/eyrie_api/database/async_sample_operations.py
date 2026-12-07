@@ -4,7 +4,7 @@ import math
 from datetime import datetime
 from typing import Dict, Any, List, Tuple, Optional
 from .utils import get_db_connection
-from ..utils.classification import sample_hits
+from ..utils.classification import has_analysis, relative_abundance, sample_hits, species_key
 
 
 TABLE_FIELDS = [
@@ -61,25 +61,92 @@ async def update_sample(sample_id: str, update_data: Dict[str, Any]) -> bool:
         return result.matched_count > 0
 
 
-async def upsert_sample(sample_data: Dict[str, Any]) -> Tuple[str, bool]:
-    """Create sample if it doesn't exist, update if it does. Returns (id, was_created)."""
+REVIEW_FIELDS = {'qc', 'comments', 'flagged_top_hits', 'flagged_contaminants'}
+KEPT_ON_REUPLOAD = REVIEW_FIELDS | {'metadata', 'lims_id'}
+MERGED_ON_REUPLOAD = {'files', 'nanoplot'}
+
+
+def hit_summary(sample: Dict[str, Any]) -> Optional[List[Tuple[str, Any]]]:
+    """The species and abundances of a sample's results, or None without results."""
+    if not has_analysis(sample):
+        return None
+    return sorted((species_key(hit.get('species')), relative_abundance(hit)) for hit in sample_hits(sample))
+
+
+def pruned(value: Any) -> Any:
+    """The value without None or empty dicts at any depth."""
+    if not isinstance(value, dict):
+        return value
+    kept = {k: pruned(v) for k, v in value.items()}
+    return {k: v for k, v in kept.items() if v is not None and v != {}}
+
+
+def merged_fields(path: str, value: Any, existing: Any) -> Dict[str, Any]:
+    """$set entries that add the upload's values to an existing dict, leaving out what the upload lacks."""
+    value = pruned(value)
+    if value is None or value == {}:
+        return {}
+    if not (isinstance(value, dict) and isinstance(existing, dict)):
+        return {path: value}
+    merged: Dict[str, Any] = {}
+    for key, item in value.items():
+        merged.update(merged_fields(f'{path}.{key}', item, existing.get(key)))
+    return merged
+
+
+def new_sample(sample_data: Dict[str, Any]) -> Dict[str, Any]:
+    now = datetime.now()
+    return {**{k: v for k, v in sample_data.items() if k != 'sample_id'}, 'created_date': now, 'updated_date': now}
+
+
+def reupload_update(sample_data: Dict[str, Any], existing: Dict[str, Any], username: str, reset_review: bool = False) -> Dict[str, Any]:
+    """Replace the pipeline results the upload has, keeping review work, metadata and the LIMS ID.
+
+    Results missing from the upload are kept unless the review is reset. QC goes back to unprocessed
+    when the species or abundances change, and the re-upload is noted in the QC comments.
+    """
+    kept = KEPT_ON_REUPLOAD - REVIEW_FIELDS if reset_review else KEPT_ON_REUPLOAD
+    replaced = {
+        k: v for k, v in sample_data.items()
+        if k not in kept and k != 'sample_id' and (v is not None or reset_review)
+    }
+    if not reset_review:
+        for field in MERGED_ON_REUPLOAD & replaced.keys():
+            replaced.update(merged_fields(field, replaced.pop(field), existing.get(field)))
+    qc_reset = (
+        not reset_review and 'taxonomic_data' in replaced and existing.get('qc', 'unprocessed') != 'unprocessed'
+        and hit_summary(sample_data) != hit_summary(existing)
+    )
+    if qc_reset:
+        replaced['qc'] = 'unprocessed'
+
+    note = ', review reset' if reset_review else ', QC reset because the species or abundances changed' if qc_reset else ''
+    entry = {'user': username, 'timestamp': datetime.now().isoformat(), 'comment': f'Results re-uploaded{note}'}
+    comments = replaced.get('comments') if reset_review else existing.get('comments')
+    update: Dict[str, Any] = {'$set': {**replaced, 'updated_date': datetime.now()}}
+    if not reset_review and isinstance(comments, dict) and isinstance(comments.get('qc'), list):
+        update['$push'] = {'comments.qc': entry}
+    else:
+        comments = comments if isinstance(comments, dict) else {}
+        qc_comments = comments.get('qc') if isinstance(comments.get('qc'), list) else []
+        update['$set']['comments'] = {'other': '', **comments, 'qc': [*qc_comments, entry]}
+    return update
+
+
+async def upsert_sample(sample_data: Dict[str, Any], username: str, reset_review: bool = False) -> Tuple[str, bool, bool]:
+    """Create the sample, or update it from a re-upload in one write. Returns (id, was_created, qc_reset)."""
+    sample_id = sample_data['sample_id']
     async with get_db_connection() as db:
-        existing = await db.samples.find_one({'sample_id': sample_data['sample_id']})
+        existing = await db.samples.find_one({'sample_id': sample_id})
+        if existing is None:
+            result = await db.samples.update_one({'sample_id': sample_id}, {'$setOnInsert': new_sample(sample_data)}, upsert=True)
+            if result.upserted_id is not None:
+                return str(result.upserted_id), True, False
+            existing = await db.samples.find_one({'sample_id': sample_id})
 
-        if existing:
-            update_data = {k: v for k, v in sample_data.items() if k != 'sample_id'}
-            update_data['updated_date'] = datetime.now()
-
-            await db.samples.update_one(
-                {'sample_id': sample_data['sample_id']},
-                {'$set': update_data}
-            )
-            return str(existing['_id']), False
-        else:
-            sample_data['created_date'] = datetime.now()
-            sample_data['updated_date'] = datetime.now()
-            result = await db.samples.insert_one(sample_data)
-            return str(result.inserted_id), True
+        update = reupload_update(sample_data, existing, username, reset_review)
+        await db.samples.update_one({'_id': existing['_id']}, update)
+        return str(existing['_id']), False, 'qc' in update['$set'] and not reset_review
 
 
 async def update_sample_qc(sample_id: str, qc_status: str, comment_text: Optional[str], username: str) -> bool:
