@@ -4,7 +4,7 @@ import math
 from datetime import datetime
 from typing import Dict, Any, List, Tuple, Optional
 from .utils import get_db_connection
-from ..utils.classification import has_analysis, sample_hits, species_key
+from ..utils.classification import has_analysis, relative_abundance, sample_hits, species_key
 
 
 TABLE_FIELDS = [
@@ -69,7 +69,7 @@ def hit_summary(sample: Dict[str, Any]) -> Optional[List[Tuple[str, Any]]]:
     """The species and abundances of a sample's results, or None without results."""
     if not has_analysis(sample):
         return None
-    return sorted((species_key(hit.get('species')), hit.get('abundance')) for hit in sample_hits(sample))
+    return sorted((species_key(hit.get('species')), relative_abundance(hit)) for hit in sample_hits(sample))
 
 
 def new_sample(sample_data: Dict[str, Any]) -> Dict[str, Any]:
