@@ -5,6 +5,14 @@ All notable changes to the Eyrie sample management system will be documented in 
 ## [Unreleased]
 
 ### Added
+
+### Fixed
+
+### Changed
+
+## [0.5.0]
+
+### Added
  - Added sample `category` metadata (`production`, `validation` or `test`) to eyrie-popup and the samples table
  - Added `lims_id` to the eyrie-popup sample metadata file, so LIMS IDs can be uploaded or updated
  - Added LIMS ID and run date (from the sequencing run ID) columns to the samples table
