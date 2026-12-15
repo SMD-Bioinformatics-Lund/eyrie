@@ -142,3 +142,12 @@ def classify_sample(sample: Dict[str, Any], negative_controls: List[Dict[str, An
         'thresholds': thresholds,
         'classification_qc': sample.get('classification_qc'),
     }
+
+
+def comparison_signature(classification: Dict[str, Any]) -> Tuple[Any, ...]:
+    """What a reviewer sees of a sample's negative control comparison: the detected spike and each hit's flags."""
+    hits = sorted(
+        (species_key(hit.get('species')), hit.get('spike'), hit.get('absent_in_controls'), hit.get('enriched'), hit.get('low_abundance'))
+        for hit in classification['hits']
+    )
+    return (classification['spike'], tuple(hits))
