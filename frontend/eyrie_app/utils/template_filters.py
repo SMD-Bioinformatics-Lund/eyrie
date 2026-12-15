@@ -52,6 +52,11 @@ def format_date_filter(date_obj):
     """Format date for display"""
     if not date_obj:
         return '--'
+    if isinstance(date_obj, str):
+        try:
+            date_obj = datetime.fromisoformat(date_obj)
+        except ValueError:
+            return date_obj
     if hasattr(date_obj, 'strftime'):
         return date_obj.strftime('%Y-%m-%d %H:%M')
     return str(date_obj)
@@ -194,3 +199,10 @@ def flag_reviewers_filter(sample):
     current = {(species, 'top_hit') for species in sample.get('flagged_top_hits') or []}
     current |= {(species, 'contaminant') for species in sample.get('flagged_contaminants') or []}
     return {key: entry for key, entry in reviewers.items() if key in current}
+
+
+def comments_filter(sample, kind=None):
+    """The sample's comments, oldest first, optionally only those of one type (qc or general)."""
+    entries = sample.get('comments') if isinstance(sample.get('comments'), list) else []
+    entries = [entry for entry in entries if isinstance(entry, dict) and (kind is None or entry.get('type', 'qc') == kind)]
+    return sorted(entries, key=lambda entry: entry.get('timestamp') or '')
