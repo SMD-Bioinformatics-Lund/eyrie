@@ -84,6 +84,16 @@ def flag_changes(existing: Dict[str, Any], flags: Dict[str, Any], user: Dict[str
     return entries
 
 
+def add_qc_comment(update: Dict[str, Any], comments: Any, entry: Dict[str, Any], replace: bool = False) -> None:
+    """Add entry to the QC comments in update, rebuilding comments that are missing or malformed."""
+    if not replace and isinstance(comments, dict) and isinstance(comments.get('qc'), list):
+        update.setdefault('$push', {})['comments.qc'] = entry
+        return
+    comments = comments if isinstance(comments, dict) else {}
+    qc_comments = comments.get('qc') if isinstance(comments.get('qc'), list) else []
+    update.setdefault('$set', {})['comments'] = {'other': '', **comments, 'qc': [*qc_comments, entry]}
+
+
 def hit_summary(sample: Dict[str, Any]) -> Optional[List[Tuple[str, Any]]]:
     """The species and abundances of a sample's results, or None without results."""
     if not has_analysis(sample):
@@ -143,12 +153,7 @@ def reupload_update(sample_data: Dict[str, Any], existing: Dict[str, Any], user:
     entry = {'user': user['username'], 'timestamp': datetime.now().isoformat(), 'comment': f'Results re-uploaded{note}'}
     comments = replaced.get('comments') if reset_review else existing.get('comments')
     update: Dict[str, Any] = {'$set': {**replaced, 'updated_date': datetime.now()}}
-    if not reset_review and isinstance(comments, dict) and isinstance(comments.get('qc'), list):
-        update['$push'] = {'comments.qc': entry}
-    else:
-        comments = comments if isinstance(comments, dict) else {}
-        qc_comments = comments.get('qc') if isinstance(comments.get('qc'), list) else []
-        update['$set']['comments'] = {'other': '', **comments, 'qc': [*qc_comments, entry]}
+    add_qc_comment(update, comments, entry, replace=reset_review)
     history: Dict[str, Any] = {}
     if 'qc' in replaced:
         history['qc_history'] = review_entry(user, status=replaced['qc'] or 'unprocessed', reason='re-upload')

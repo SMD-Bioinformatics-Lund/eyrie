@@ -3,7 +3,7 @@ from pydantic import ValidationError
 
 from eyrie_api.models.settings import ClassificationThresholds, SpikeSettings
 from eyrie_api.routes.seqruns import calculate_seqrun_stats
-from eyrie_api.utils.classification import classify_sample, detected_spike, obsolete_flags
+from eyrie_api.utils.classification import classify_sample, comparison_signature, detected_spike, obsolete_flags
 
 SPIKE = 'Salinibacter ruber'
 SETTINGS = {'species': [SPIKE], 'normaliser': SPIKE}
@@ -96,3 +96,16 @@ def test_run_statistics_count_flags_on_current_species_apart_from_obsolete_ones(
     assert obsolete_flags(dropped) == ['Klebsiella oxytoca', 'Ralstonia pickettii']
     assert stats['true_hits'] == 1
     assert stats['obsolete_flag_samples'] == 1
+
+
+def test_comparison_signature_changes_only_with_what_the_reviewer_sees():
+    tested = sample('s1', [('Escherichia coli', 0.6), (SPIKE, 0.4)])
+    clean = sample('nc1', [(SPIKE, 0.9), ('Cutibacterium acnes', 0.1)])
+    contaminated = sample('nc1', [(SPIKE, 0.9), ('Escherichia coli', 0.1)])
+    renamed = {**clean, 'sample_name': 'renamed'}
+    reordered = {**tested, 'taxonomic_data': {'hits': tested['taxonomic_data']['hits'][::-1]}}
+
+    signature = comparison_signature(classify_sample(tested, [clean], SETTINGS))
+    assert comparison_signature(classify_sample(reordered, [renamed], SETTINGS)) == signature
+    assert comparison_signature(classify_sample(tested, [contaminated], SETTINGS)) != signature
+    assert comparison_signature(classify_sample(tested, [clean], {**SETTINGS, 'low_abundance_cutoff': 0.5})) != signature

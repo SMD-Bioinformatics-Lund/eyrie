@@ -7,6 +7,7 @@ from eyrie_api.database.async_sample_operations import (
     update_sample, upsert_sample, update_sample_species_flags,
     find_negative_controls_by_run_id
 )
+from eyrie_api.database.async_review_operations import is_negative_control, reset_changed_comparisons, run_comparisons
 from eyrie_api.database.async_settings_operations import freeze_run_settings, settings_for_run
 from eyrie_api.routes.auth import require_admin, require_admin_or_uploader, get_current_user
 from eyrie_api.utils.classification import classify_sample, comparison_controls, detected_spike
@@ -53,8 +54,14 @@ async def upsert_sample_endpoint(
             )
 
         sample_dict = sample_data.model_dump()
+        existing = await find_sample(sample_id)
+        run_id = sample_dict.get('sequencing_run_id')
+        control_changes = is_negative_control(existing or sample_dict)
+        before = await run_comparisons(run_id, exclude=[sample_id]) if control_changes else {}
         db_id, was_created, qc_reset = await upsert_sample(sample_dict, current_user, reset_review)
-        await freeze_run_settings([sample_dict.get('sequencing_run_id')])
+        await freeze_run_settings([run_id])
+        why = f"negative control {sample_data.sample_name or sample_id} was {'uploaded' if was_created else 're-uploaded'}"
+        comparison_resets = await reset_changed_comparisons(run_id, before, current_user, why) if before else []
 
         action = "created" if was_created else "updated"
         return {
@@ -62,7 +69,8 @@ async def upsert_sample_endpoint(
             "sample_id": sample_id,
             "database_id": db_id,
             "created": was_created,
-            "qc_reset": qc_reset
+            "qc_reset": qc_reset,
+            "comparison_qc_resets": comparison_resets
         }
     except HTTPException:
         raise
@@ -81,13 +89,23 @@ async def partial_update_sample(
         if not update_dict:
             raise HTTPException(status_code=400, detail="No data provided for update")
 
+        existing = await find_sample(sample_id)
+        if not existing:
+            raise HTTPException(status_code=404, detail="Sample not found")
+        run_id = existing.get('sequencing_run_id')
+        control_changes = is_negative_control(existing) or is_negative_control(update_dict)
+        before = await run_comparisons(run_id, exclude=[sample_id]) if control_changes else {}
+
         success = await update_sample(sample_id, update_dict)
         if not success:
             raise HTTPException(status_code=404, detail="Sample not found")
+        why = f"the metadata of {existing.get('sample_name') or sample_id} was changed"
+        comparison_resets = await reset_changed_comparisons(run_id, before, current_user, why) if before else []
 
         return {
             "message": f"Sample '{sample_id}' updated successfully",
-            "updated_fields": list(update_dict.keys())
+            "updated_fields": list(update_dict.keys()),
+            "comparison_qc_resets": comparison_resets
         }
     except HTTPException:
         raise
