@@ -329,10 +329,16 @@
                         <div class="d-flex justify-content-between"><span>Normaliser:</span><span class="fst-italic">{{ run_settings.normaliser or 'None' }}</span></div>
                         <div class="d-flex justify-content-between"><span>Enriched above:</span><span>{{ '%g' | format(run_settings.enrichment_fold) }}× the negative controls</span></div>
                         <div class="d-flex justify-content-between"><span>Low abundance below:</span><span>{{ '%g' | format(run_settings.low_abundance_cutoff * 100) }}%</span></div>
-                        <div class="d-flex justify-content-between"><span>emuse:</span><span>{{ run_settings.emuse_version or 'unknown' }}</span></div>
+                        <div class="d-flex justify-content-between"><span>emuse when kept:</span><span>{{ run_settings.emuse_version or 'unknown' }}</span></div>
+                        <div class="d-flex justify-content-between"><span>emuse installed:</span><span>{{ run_settings.installed_emuse_version or 'unknown' }}</span></div>
                         <div class="d-flex justify-content-between"><span>Kept since:</span><span>{{ (run_settings.frozen_date or '')[:10] }}</span></div>
                         {% if run_settings.applied_by %}
                         <div class="d-flex justify-content-between"><span>Current settings applied:</span><span>{{ run_settings.applied_date[:10] }} by {{ run_settings.applied_by }}</span></div>
+                        {% endif %}
+                        {% if run_settings.emuse_version != run_settings.installed_emuse_version %}
+                        <div class="alert alert-warning py-2 mt-2 mb-0" role="alert">
+                            <i class="bi bi-exclamation-triangle me-1"></i>This run is classified with emuse {{ run_settings.installed_emuse_version or 'unknown' }}, not {{ run_settings.emuse_version or 'unknown' }} as when its settings were kept. Its highlighting may differ from when it was reviewed.
+                        </div>
                         {% endif %}
                     </div>
                 </div>

@@ -7,7 +7,7 @@ from eyrie_api.database.async_sample_operations import (
     get_positive_control_validation
 )
 from eyrie_api.database.async_seqrun_operations import upsert_seqrun, find_seqrun, get_all_seqruns
-from eyrie_api.database.async_settings_operations import apply_current_settings_to_run, get_run_settings, settings_for_run
+from eyrie_api.database.async_settings_operations import apply_current_settings_to_run, emuse_version, get_run_settings, settings_for_run
 from eyrie_api.models.seqruns import SeqrunCreate
 from eyrie_api.routes.auth import get_current_user, require_admin
 from eyrie_api.utils.classification import current_flags, detected_spike, obsolete_flags, sample_hits
@@ -168,7 +168,7 @@ async def get_sequencing_run(seqrun_id: str, current_user: dict = Depends(get_cu
                 'samples': samples,
                 **stats
             }
-        seqrun['classification_settings'] = settings
+        seqrun['classification_settings'] = {**settings, 'installed_emuse_version': emuse_version()}
 
         return json.loads(JSONEncoder().encode(seqrun))
 
