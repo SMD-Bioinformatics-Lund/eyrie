@@ -141,8 +141,6 @@
         {% for sample in samples %}
             {% set overview_url = url_for('sample.sample_overview', sample_id=sample.sample_id) %}
             {% set stats = sample | read_stats %}
-            {% set qc_comments = sample.comments.qc if sample.comments and sample.comments.qc else [] %}
-            {% set general_comment = sample.comments.other if sample.comments and sample.comments.other else '' %}
             <tr>
                 {{ row_checkbox('sample_ids', sample.sample_id, 'samplesForm', sample.sample_name) }}
                 <td title="{{ sample.sample_name }}"><a href="{{ overview_url }}" class="fw-semibold">{{ sample.sample_name }}</a></td>
@@ -161,16 +159,8 @@
                 {{ qc_stat_cell(stats.quality, 'quality', '{:.1f}') }}
                 {{ hover_list_cell(sample | current_flags('flagged_top_hits')) }}
                 {{ hover_list_cell(sample | current_flags('flagged_contaminants')) }}
-                <td data-sort-value="{{ qc_comments|length }}">
-                    {% if qc_comments %}
-                        <a href="{{ overview_url }}#qcCommentsContainer" class="has-hover" data-bs-toggle="tooltip" title="{% for c in qc_comments %}{{ c.timestamp[:10] }} {{ c.user }}: {{ c.comment }}{% if not loop.last %}&#10;{% endif %}{% endfor %}">{{ qc_comments|length }} {{ comment_preview(qc_comments[-1].comment, qc_comments|length > 1) }}</a>
-                    {% else %}<span class="text-muted">0</span>{% endif %}
-                </td>
-                <td data-sort-value="{{ 1 if general_comment else 0 }}">
-                    {% if general_comment %}
-                        <a href="{{ overview_url }}#generalComments" class="has-hover" data-bs-toggle="tooltip" title="{{ general_comment }}">1 {{ comment_preview(general_comment) }}</a>
-                    {% else %}<span class="text-muted">0</span>{% endif %}
-                </td>
+                {{ comments_cell(sample | comments('qc'), overview_url) }}
+                {{ comments_cell(sample | comments('general'), overview_url) }}
                 <td>{{ sample.created_date[:10] if sample.created_date else '-' }}</td>
                 <td>{{ sample.updated_date[:10] if sample.updated_date else '-' }}</td>
                 <td class="d-none">{{ sample.sample_id }}</td>
@@ -203,6 +193,14 @@
     {%- set preview = comment | truncate(25, true, '', 0) -%}
     - {{ preview }}{% if more or preview != comment %}&hellip;{% endif %}
 {%- endmacro %}
+
+{% macro comments_cell(entries, overview_url) %}
+    <td data-sort-value="{{ entries|length }}">
+        {% if entries %}
+            <a href="{{ overview_url }}#comments" class="has-hover" data-bs-toggle="tooltip" title="{% for c in entries %}{{ (c.timestamp or '')[:10] }}{% if c.full_name or c.user %} {{ c.full_name or c.user }}{% endif %}: {{ c.comment }}{% if not loop.last %}&#10;{% endif %}{% endfor %}">{{ entries|length }} {{ comment_preview(entries[-1].comment, entries|length > 1) }}</a>
+        {% else %}<span class="text-muted">0</span>{% endif %}
+    </td>
+{% endmacro %}
 
 {% macro hover_list_cell(items) %}
     <td data-sort-value="{{ items|length }}">

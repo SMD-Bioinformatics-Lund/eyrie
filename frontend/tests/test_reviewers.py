@@ -13,6 +13,10 @@ SAMPLE = {
     'taxonomic_data': {'hits': [{'species': 'A'}, {'species': 'B'}]},
     'flagged_top_hits': ['A', 'B', 'Gone'],
     'flagged_contaminants': ['A'],
+    'comments': [
+        {'type': 'general', 'comment': 'sent to lab', 'timestamp': '2026-12-07T09:00:00'},
+        {'type': 'qc', 'comment': 'low reads', 'timestamp': '2026-12-07T10:00:00'},
+    ],
     'species_flag_history': [
         flag_entry('A', 'top_hit', 'added', 'first'),
         flag_entry('A', 'top_hit', 'removed', 'remover'),
@@ -40,7 +44,7 @@ def test_qc_reviewer_ignores_resets_on_re_upload():
 
 def test_export_lists_each_current_flag_with_its_reviewer():
     assert list(export_rows(SAMPLE, 'lims_id')) == [
-        ['L1', 'qc_status', 'passed', '', 'Q C', '2026-12-07T10:00:00'],
+        ['L1', 'qc_status', 'passed', 'low reads', 'Q C', '2026-12-07T10:00:00'],
         ['L1', 'top_hits', 'A', '', 'second', 'second-time'],
         ['L1', 'top_hits', 'B', '', 'unknown', ''],
         ['L1', 'contaminants', 'A', '', 'contaminant', 'contaminant-time'],
