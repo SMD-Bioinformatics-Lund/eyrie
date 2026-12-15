@@ -481,7 +481,9 @@ def apply_spike_settings(seqrun_id):
     except requests.RequestException:
         status = 'no response'
     if status == 200:
-        flash('Applied the current spike settings to this run.', 'success')
+        resets = response.json().get('comparison_qc_resets') or []
+        reset_note = f" QC was reset on {len(resets)} sample{'' if len(resets) == 1 else 's'} whose negative control comparison changed: {', '.join(resets)}." if resets else ''
+        flash(f'Applied the current spike settings to this run.{reset_note}', 'success')
     else:
         flash(f'Failed to apply the current spike settings (status: {status})', 'error')
     return redirect(url_for('seqruns.seqrun_information', seqrun_id=seqrun_id, _anchor='spike-settings'))
