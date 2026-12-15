@@ -3,7 +3,11 @@
 import math
 from datetime import datetime
 from typing import Dict, Any, List, Tuple, Optional
+
+from pymongo import UpdateOne
+
 from .utils import get_db_connection
+from ..utils.comments import normalised_comments
 from ..utils.classification import has_analysis, relative_abundance, sample_hits, species_key
 
 
@@ -84,14 +88,16 @@ def flag_changes(existing: Dict[str, Any], flags: Dict[str, Any], user: Dict[str
     return entries
 
 
-def add_qc_comment(update: Dict[str, Any], comments: Any, entry: Dict[str, Any], replace: bool = False) -> None:
-    """Add entry to the QC comments in update, rebuilding comments that are missing or malformed."""
-    if not replace and isinstance(comments, dict) and isinstance(comments.get('qc'), list):
-        update.setdefault('$push', {})['comments.qc'] = entry
+def comment_entry(user: Dict[str, Any], comment_type: str, comment: str) -> Dict[str, Any]:
+    return review_entry(user, type=comment_type, comment=comment)
+
+
+def add_comment(update: Dict[str, Any], comments: Any, entry: Dict[str, Any], replace: bool = False) -> None:
+    """Add entry to the comments in update, converting comments that are missing or in the old shape."""
+    if not replace and isinstance(comments, list):
+        update.setdefault('$push', {})['comments'] = entry
         return
-    comments = comments if isinstance(comments, dict) else {}
-    qc_comments = comments.get('qc') if isinstance(comments.get('qc'), list) else []
-    update.setdefault('$set', {})['comments'] = {'other': '', **comments, 'qc': [*qc_comments, entry]}
+    update.setdefault('$set', {})['comments'] = [*normalised_comments(comments), entry]
 
 
 def hit_summary(sample: Dict[str, Any]) -> Optional[List[Tuple[str, Any]]]:
@@ -125,7 +131,7 @@ def merged_fields(path: str, value: Any, existing: Any) -> Dict[str, Any]:
 def new_sample(sample_data: Dict[str, Any]) -> Dict[str, Any]:
     now = datetime.now()
     fields = {k: v for k, v in sample_data.items() if k != 'sample_id' and v is not None}
-    return {**fields, 'created_date': now, 'updated_date': now}
+    return {**fields, 'comments': normalised_comments(fields.get('comments'), now), 'created_date': now, 'updated_date': now}
 
 
 def reupload_update(sample_data: Dict[str, Any], existing: Dict[str, Any], user: Dict[str, Any], reset_review: bool = False) -> Dict[str, Any]:
@@ -150,10 +156,10 @@ def reupload_update(sample_data: Dict[str, Any], existing: Dict[str, Any], user:
         replaced['qc'] = 'unprocessed'
 
     note = ', review reset' if reset_review else ', QC reset because the species or abundances changed' if qc_reset else ''
-    entry = {'user': user['username'], 'timestamp': datetime.now().isoformat(), 'comment': f'Results re-uploaded{note}'}
+    entry = comment_entry(user, 'qc', f'Results re-uploaded{note}')
     comments = replaced.get('comments') if reset_review else existing.get('comments')
     update: Dict[str, Any] = {'$set': {**replaced, 'updated_date': datetime.now()}}
-    add_qc_comment(update, comments, entry, replace=reset_review)
+    add_comment(update, comments, entry, replace=reset_review)
     history: Dict[str, Any] = {}
     if 'qc' in replaced:
         history['qc_history'] = review_entry(user, status=replaced['qc'] or 'unprocessed', reason='re-upload')
@@ -188,11 +194,7 @@ async def update_sample_qc(sample_id: str, qc_status: str, comment_text: Optiona
         '$push': {'qc_history': review_entry(user, status=qc_status)},
     }
     if comment_text:
-        update_op['$push']['comments.qc'] = {
-            'user': user['username'],
-            'timestamp': datetime.now().isoformat(),
-            'comment': comment_text
-        }
+        update_op['$push']['comments'] = comment_entry(user, 'qc', comment_text)
     async with get_db_connection() as db:
         result = await db.samples.update_one({'sample_id': sample_id}, update_op)
     return result.matched_count > 0
@@ -209,20 +211,26 @@ async def update_sample_category(sample_id: str, category: str) -> bool:
         return result.matched_count > 0
 
 
-async def update_sample_comment(sample_id: str, qc_comment: Optional[str], other: Optional[str], username: str) -> bool:
-    """Append a QC comment and/or update the general other comment."""
+async def add_sample_comments(sample_id: str, entries: List[Dict[str, Any]]) -> bool:
+    """Append comment entries to the sample."""
     update_op: Dict[str, Any] = {'$set': {'updated_date': datetime.now()}}
-    if qc_comment:
-        update_op['$push'] = {'comments.qc': {
-            'user': username,
-            'timestamp': datetime.now().isoformat(),
-            'comment': qc_comment
-        }}
-    if other is not None:
-        update_op['$set']['comments.other'] = other
+    if entries:
+        update_op['$push'] = {'comments': {'$each': entries}}
     async with get_db_connection() as db:
         result = await db.samples.update_one({'sample_id': sample_id}, update_op)
     return result.matched_count > 0
+
+
+async def migrate_comments(db) -> int:
+    """Convert samples whose comments are still in the old shape, or missing, to a list. Returns how many changed."""
+    cursor = db.samples.find({'comments': {'$not': {'$type': 'array'}}}, {'comments': 1, 'updated_date': 1})
+    updates = [
+        UpdateOne({'_id': doc['_id'], 'comments': doc.get('comments')}, {'$set': {'comments': normalised_comments(doc.get('comments'), doc.get('updated_date'))}})
+        async for doc in cursor
+    ]
+    if updates:
+        await db.samples.bulk_write(updates, ordered=False)
+    return len(updates)
 
 
 async def update_sample_species_flags(

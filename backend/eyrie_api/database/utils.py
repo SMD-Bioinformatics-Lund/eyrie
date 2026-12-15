@@ -15,10 +15,16 @@ async def get_database() -> AsyncMongoDatabase:
     if not hasattr(db_instance, '_initialized'):
         try:
             await _init_default_user_lazy()
-            db_instance._initialized = True
         except Exception as e:
             LOG.warning(f"Failed to initialize default user: {e}")
-            db_instance._initialized = True
+        try:
+            from .async_sample_operations import migrate_comments
+            migrated = await migrate_comments(db_instance)
+            if migrated:
+                LOG.info(f"Converted the comments of {migrated} samples to a list")
+        except Exception as e:
+            LOG.error(f"Failed to convert sample comments: {e}")
+        db_instance._initialized = True
 
     return db_instance
 

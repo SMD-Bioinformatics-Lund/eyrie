@@ -1,14 +1,17 @@
+from datetime import datetime
+
 import pytest
 from pydantic import ValidationError
 
 from eyrie_api.database.async_sample_operations import flag_changes, new_sample, reupload_update
 from eyrie_api.models.samples import SampleUpdate
+from eyrie_api.utils.comments import normalised_comments
 
 UPLOADER = {'username': 'uploader', 'full_name': 'Ada Uploader'}
 HITS = {'hits': [{'species': 'Escherichia coli', 'abundance': 70.0}, {'species': 'Salinibacter ruber', 'abundance': 30.0}]}
 EXISTING = {
     'sample_id': 's1', 'lims_id': 'LIMS_s1', 'qc': 'passed', 'taxonomic_data': HITS, 'nanoplot': {'processed': {}},
-    'comments': {'qc': [], 'other': 'checked'}, 'flagged_top_hits': ['Escherichia coli'], 'flagged_contaminants': [],
+    'comments': [{'type': 'general', 'comment': 'checked'}], 'flagged_top_hits': ['Escherichia coli'], 'flagged_contaminants': [],
 }
 UPLOAD = {
     'sample_id': 's1', 'lims_id': 'LIMS_new', 'qc': 'unprocessed', 'taxonomic_data': HITS, 'nanoplot': None,
@@ -19,11 +22,11 @@ UPLOAD = {
 def test_reupload_keeps_review_work_and_results_missing_from_the_upload():
     update = reupload_update(UPLOAD, EXISTING, UPLOADER)
     assert set(update['$set']) == {'taxonomic_data', 'updated_date'}
-    assert update['$push']['comments.qc']['comment'] == 'Results re-uploaded'
+    assert update['$push']['comments']['comment'] == 'Results re-uploaded'
 
     reset = reupload_update(UPLOAD, EXISTING, UPLOADER, reset_review=True)
     assert set(reset['$set']) == {'taxonomic_data', 'nanoplot', 'qc', 'comments', 'flagged_top_hits', 'flagged_contaminants', 'updated_date'}
-    assert reset['$set']['comments']['qc'][-1]['comment'] == 'Results re-uploaded, review reset'
+    assert [(c['type'], c['comment']) for c in reset['$set']['comments']] == [('qc', 'Results re-uploaded, review reset')]
 
 
 def test_new_samples_leave_out_fields_the_upload_lacks():
@@ -36,7 +39,7 @@ def test_qc_is_reset_only_when_the_species_or_abundances_change():
     changed = {**UPLOAD, 'taxonomic_data': {'hits': [{'species': 'Escherichia coli', 'abundance': 100.0}]}}
     update = reupload_update(changed, EXISTING, UPLOADER)
     assert update['$set']['qc'] == 'unprocessed'
-    assert 'QC reset' in update['$push']['comments.qc']['comment']
+    assert 'QC reset' in update['$push']['comments']['comment']
 
     reordered = {**UPLOAD, 'taxonomic_data': {'hits': HITS['hits'][::-1]}}
     for unchanged in (reordered, {**UPLOAD, 'taxonomic_data': None}):
@@ -93,3 +96,17 @@ def test_patch_cannot_change_review_work_or_results():
             SampleUpdate(**{field: None})
     assert SampleUpdate(lims_id='L1', metadata={'category': 'test'}).model_dump(exclude_unset=True) == {
         'lims_id': 'L1', 'metadata': {'category': 'test'}}
+
+
+def test_old_comments_are_converted_to_one_list():
+    old = {'qc': [{'user': 'qc', 'timestamp': 't1', 'comment': 'low reads'}], 'other': ' sent to lab '}
+    assert normalised_comments(old, datetime(2026, 1, 2)) == [
+        {'user': 'qc', 'timestamp': 't1', 'comment': 'low reads', 'type': 'qc'},
+        {'type': 'general', 'comment': 'sent to lab', 'user': None, 'full_name': None, 'timestamp': '2026-01-02T00:00:00'},
+    ]
+    assert normalised_comments({'qc': None, 'other': ''}) == normalised_comments(None) == []
+    assert normalised_comments([{'comment': 'x'}]) == [{'type': 'qc', 'comment': 'x'}]
+
+    update = reupload_update(UPLOAD, {**EXISTING, 'comments': old}, UPLOADER)
+    assert [(c['type'], c['comment']) for c in update['$set']['comments']] == [
+        ('qc', 'low reads'), ('general', 'sent to lab'), ('qc', 'Results re-uploaded')]
