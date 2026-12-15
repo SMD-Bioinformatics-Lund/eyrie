@@ -7,6 +7,7 @@ from eyrie_api.database.async_sample_operations import (
     get_positive_control_validation
 )
 from eyrie_api.database.async_seqrun_operations import upsert_seqrun, find_seqrun, get_all_seqruns
+from eyrie_api.database.async_review_operations import reset_changed_comparisons, run_comparisons
 from eyrie_api.database.async_settings_operations import apply_current_settings_to_run, emuse_version, get_run_settings, settings_for_run
 from eyrie_api.models.seqruns import SeqrunCreate
 from eyrie_api.routes.auth import get_current_user, require_admin
@@ -180,9 +181,11 @@ async def get_sequencing_run(seqrun_id: str, current_user: dict = Depends(get_cu
 @router.post("/{seqrun_id}/classification-settings/apply")
 async def apply_classification_settings(seqrun_id: str, current_user: dict = Depends(require_admin)):
     """Replace the run's frozen spike settings and thresholds with the current ones (admin only)"""
+    before = await run_comparisons(seqrun_id)
     if not await apply_current_settings_to_run(seqrun_id, current_user['username']):
         raise HTTPException(status_code=404, detail=f"Sequencing run not found: {seqrun_id}")
-    return {'success': True}
+    resets = await reset_changed_comparisons(seqrun_id, before, current_user, "the run's current settings were applied")
+    return {'success': True, 'comparison_qc_resets': resets}
 
 @router.put("/{seqrun_id}")
 async def upsert_sequencing_run(seqrun_id: str, seqrun_data: SeqrunCreate, current_user: dict = Depends(get_current_user)):
