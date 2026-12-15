@@ -114,6 +114,8 @@ class EyrieAPIClient:
                 response = self.session.patch(f"{self.api_url}/sample/{sample_id}", json=update)
 
                 if response.status_code in [200, 201]:
+                    for reset_id in response.json().get('comparison_qc_resets') or []:
+                        print(f"  ⚠ QC status of {reset_id} reset to unprocessed because its negative control comparison changed")
                     return True, 'updated'
                 else:
                     print(f"✗ Failed to update sample {sample_id}: {response.status_code} - {response.text}")

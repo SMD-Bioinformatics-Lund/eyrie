@@ -50,6 +50,8 @@ class UploadHandler:
                 print(f"✓ {action} sample: {sample_data.sample_info.sample_id}")
                 if response.json().get('qc_reset'):
                     print("  ⚠ QC status reset to unprocessed because the species or abundances changed")
+                for reset_id in response.json().get('comparison_qc_resets') or []:
+                    print(f"  ⚠ QC status of {reset_id} reset to unprocessed because its negative control comparison changed")
                 return True
             else:
                 print(f"✗ Failed to upload sample {sample_data.sample_info.sample_id}: {response.status_code}")
