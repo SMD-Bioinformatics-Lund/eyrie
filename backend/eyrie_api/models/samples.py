@@ -1,5 +1,5 @@
 from pydantic import BaseModel, ConfigDict
-from typing import Optional, List, Dict, Any, Literal
+from typing import Optional, List, Dict, Any, Literal, Union
 from datetime import datetime
 
 class QCUpdate(BaseModel):
@@ -7,8 +7,10 @@ class QCUpdate(BaseModel):
     comment: Optional[str] = None          # plain text; backend stamps user + timestamp
 
 class CommentUpdate(BaseModel):
-    qc_comment: Optional[str] = None       # plain text; appended with user + timestamp
-    other: Optional[str] = None            # plain string, no attribution
+    type: Literal['qc', 'general'] = 'qc'
+    comment: Optional[str] = None
+    qc_comment: Optional[str] = None
+    other: Optional[str] = None
 
 class CategoryUpdate(BaseModel):
     category: Literal['production', 'validation', 'test']
@@ -25,7 +27,7 @@ class SampleCreate(BaseModel):
     classification: str = "16S"
     pipeline_software: Optional[str] = "trana"
     qc: str = "unprocessed"
-    comments: Optional[Dict[str, Any]] = None
+    comments: Optional[Union[List[Dict[str, Any]], Dict[str, Any]]] = None
     files: Optional[Dict[str, Any]] = None
     taxonomic_data: Optional[Dict[str, Any]] = None
     flagged_contaminants: List[str] = []

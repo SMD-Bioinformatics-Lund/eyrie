@@ -5,7 +5,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from pymongo import UpdateOne
 
-from .async_sample_operations import add_qc_comment, find_negative_controls_by_run_id, review_entry
+from .async_sample_operations import add_comment, comment_entry, find_negative_controls_by_run_id, review_entry
 from .async_settings_operations import settings_for_run
 from .utils import get_db_connection
 from ..utils.classification import classify_sample, comparison_signature
@@ -53,14 +53,14 @@ async def reset_changed_comparisons(run_id: Optional[str], before: Dict[str, Any
     if not changed:
         return []
     now = datetime.now()
-    comment = {'user': user['username'], 'timestamp': now.isoformat(), 'comment': f'QC reset because the negative control comparison changed: {why}'}
+    comment = comment_entry(user, 'qc', f'QC reset because the negative control comparison changed: {why}')
     updates = []
     for sample_id, was in changed:
         update: Dict[str, Any] = {
             '$set': {'qc': 'unprocessed', 'updated_date': now},
             '$push': {'qc_history': review_entry(user, status='unprocessed', reason='comparison changed')},
         }
-        add_qc_comment(update, after[sample_id]['comments'], comment)
+        add_comment(update, after[sample_id]['comments'], comment)
         updates.append(UpdateOne({'sample_id': sample_id, 'qc': was['qc']}, update))
     async with get_db_connection() as db:
         await db.samples.bulk_write(updates, ordered=False)

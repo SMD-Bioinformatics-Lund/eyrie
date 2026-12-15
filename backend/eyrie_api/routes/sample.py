@@ -1,9 +1,8 @@
 import json
-from datetime import datetime
 from fastapi import APIRouter, HTTPException, Depends
 from eyrie_api.models.samples import QCUpdate, CommentUpdate, CategoryUpdate, SampleCreate, SampleUpdate, SpeciesFlagsUpdate
 from eyrie_api.database.async_sample_operations import (
-    find_sample, update_sample_qc, update_sample_comment, update_sample_category,
+    find_sample, update_sample_qc, add_sample_comments, comment_entry, update_sample_category,
     update_sample, upsert_sample, update_sample_species_flags,
     find_negative_controls_by_run_id
 )
@@ -129,11 +128,7 @@ async def update_qc(
 
         response = {'success': True}
         if qc_data.comment:
-            response['comment'] = {
-                'user': current_user['username'],
-                'timestamp': datetime.now().isoformat(),
-                'comment': qc_data.comment
-            }
+            response['comment'] = comment_entry(current_user, 'qc', qc_data.comment)
         return response
     except HTTPException:
         raise
@@ -157,22 +152,13 @@ async def update_comment(
     comment_data: CommentUpdate,
     current_user: dict = Depends(get_current_user)
 ):
-    """Update sample comment"""
+    """Add a QC or general comment. qc_comment and other are older ways of adding one of each"""
     try:
-        success = await update_sample_comment(
-            sample_id, comment_data.qc_comment, comment_data.other, current_user['username']
-        )
-        if not success:
+        texts = [(comment_data.type, comment_data.comment), ('qc', comment_data.qc_comment), ('general', comment_data.other)]
+        entries = [comment_entry(current_user, kind, text.strip()) for kind, text in texts if text and text.strip()]
+        if not await add_sample_comments(sample_id, entries):
             raise HTTPException(status_code=404, detail="Sample not found")
-
-        response = {'success': True}
-        if comment_data.qc_comment:
-            response['comment'] = {
-                'user': current_user['username'],
-                'timestamp': datetime.now().isoformat(),
-                'comment': comment_data.qc_comment
-            }
-        return response
+        return {'success': True, 'comments': entries}
     except HTTPException:
         raise
     except Exception as e:
