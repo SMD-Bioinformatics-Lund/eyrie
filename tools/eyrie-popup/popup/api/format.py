@@ -92,20 +92,10 @@ class FormatHandler:
 
             nanoplot_data = nanoplot_dict
 
-        # Prepare structured comments
-        comments_data = {
-            "qc": [],  # Will be populated by QC workflow in web interface
-            "other": ""  # User-editable field
-        }
-
-        # Add contamination comments to QC comments with timestamp if any
-        if comments:
-            for comment in comments:
-                comments_data["qc"].append({
-                    "timestamp": datetime.now().isoformat(),
-                    "user": "system",  # System-generated contamination comment
-                    "comment": comment
-                })
+        comments_data = [
+            {"type": "qc", "comment": comment, "user": "system", "full_name": None, "timestamp": datetime.now().isoformat()}
+            for comment in comments
+        ]
 
         # Prepare files structure
         files_data = {}
