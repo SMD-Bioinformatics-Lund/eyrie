@@ -11,6 +11,7 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Fixed setting the category of a sample uploaded without metadata
  - Fixed the run QC overview, read quality and trends failing on samples without metadata, read statistics or abundances
  - Fixed one failing sample stopping Manage Samples from setting QC or category for the rest; the samples it failed for are listed
+ - Fixed passed or failed samples keeping their QC status when a negative control in their run was uploaded, re-uploaded or had its metadata changed, or when the run's current settings were applied, even though their negative control comparison changed. QC goes back to unprocessed on the samples whose comparison changed, with a QC comment saying why; others keep their status. The sample upload, `PATCH` and apply responses list them in `comparison_qc_resets`
 
 ### Changed
 
