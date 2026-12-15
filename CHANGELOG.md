@@ -14,6 +14,8 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Fixed passed or failed samples keeping their QC status when a negative control in their run was uploaded, re-uploaded or had its metadata changed, or when the run's current settings were applied, even though their negative control comparison changed. QC goes back to unprocessed on the samples whose comparison changed, with a QC comment saying why; others keep their status. The sample upload, `PATCH` and apply responses list them in `comparison_qc_resets`
 
 ### Changed
+ - Reorganised the sample overview: a header with the sample's identity, QC status, QC by and actions, then Comments next to Krona, sample details next to classification and read statistics before and after trimming, and the read quality vs length plots before and after trimming side by side. Empty metadata rows are hidden
+ - Merged QC and general comments into one Comments timeline, with each comment marked as QC or general. General comments are now added like QC comments, with who wrote them and when, instead of one text that gets overwritten. Existing comments are converted when the backend starts, and uploads in the old shape are still accepted
 
 ## [0.5.0]
 
