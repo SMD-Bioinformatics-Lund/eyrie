@@ -5,55 +5,32 @@
 {% block content %}
     {% from 'macros/navbar.html' import sample_navbar %}
     {% from 'macros/sample_cards.html' import
-        general_info_card, qc_card, qc_comments_card, general_comments_card, krona_plot_card,
-        metadata_card, classification_summary_card, summary_statistics_card, quality_plot_card, qc_fail_modal %}
+        sample_header, flash_messages, comments_card, krona_plot_card, sample_details_card,
+        classification_card, read_stats_card, read_quality_plots, qc_fail_modal %}
 
     {{ sample_navbar(sample_id, 'overview', current_user, sample, app_version, return_to) }}
 
-    <div class="container-fluid sample-detail-container mt-4">
-        <!-- Overview View -->
-        <div id="overviewView" class="view-content">
-            <div class="row h-100">
-                <!-- Left Column - General Info, QC and Comments -->
-                <div class="col-lg-3 mb-4">
-                    {{ general_info_card(sample) }}
-                    {{ qc_card(sample) }}
-                    {{ qc_comments_card(sample) }}
-                    {{ general_comments_card(sample) }}
-                </div>
-
-                <!-- Center Column - Krona Plot and Quality Plot -->
-                <div class="col-lg-6 mb-4">
-                    {{ krona_plot_card(sample, analysis_base_path) }}
-                    {{ quality_plot_card(sample, analysis_base_path) }}
-                </div>
-
-                <!-- Right Column - Metadata and Stats -->
-                <div class="col-lg-3 mb-4">
-                    {{ metadata_card(sample) }}
-                    {{ classification_summary_card(sample) }}
-                    {{ summary_statistics_card(sample) }}
+    <div class="container-fluid sample-detail-container mt-3">
+        {{ flash_messages() }}
+        {% if sample %}
+            {{ sample_header(sample, return_to) }}
+            <div class="row g-3 mb-3 overview-review-row">
+                <div class="col-lg-5">{{ comments_card(sample, return_to) }}</div>
+                <div class="col-lg-7">{{ krona_plot_card(sample, analysis_base_path) }}</div>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-lg-5">{{ sample_details_card(sample) }}</div>
+                <div class="col-lg-7">
+                    <div class="row g-3 h-100">
+                        <div class="col-md-6">{{ classification_card(sample) }}</div>
+                        <div class="col-md-6">{{ read_stats_card(sample) }}</div>
+                    </div>
                 </div>
             </div>
-        </div>
+            {{ read_quality_plots(sample, analysis_base_path) }}
+            {{ qc_fail_modal(sample, return_to) }}
+        {% else %}
+            <div class="alert alert-danger">Sample {{ sample_id }} could not be loaded.</div>
+        {% endif %}
     </div>
-
-    {{ qc_fail_modal() }}
-
-{% endblock %}
-
-{% block dom_ready %}
-// Sample detail page specific initialization
-const SAMPLE_ID = '{{ sample_id }}';
-initializeSampleOverview();
-{% if sample %}
-currentSample = {{ sample | tojson }};
-{% endif %}
-{% endblock %}
-
-{% block extra_js %}
-    <script src="{{ url_for('login.serve_blueprint_static_endpoint', blueprint='sample', filename='static/js/sample_core.js') }}"></script>
-    <script src="{{ url_for('login.serve_blueprint_static_endpoint', blueprint='sample', filename='static/js/sample_classification.js') }}"></script>
-    <script src="{{ url_for('login.serve_blueprint_static_endpoint', blueprint='sample', filename='static/js/sample_nanoplot.js') }}"></script>
-    <script src="{{ url_for('login.serve_blueprint_static_endpoint', blueprint='sample', filename='static/js/sample_overview.js') }}"></script>
 {% endblock %}

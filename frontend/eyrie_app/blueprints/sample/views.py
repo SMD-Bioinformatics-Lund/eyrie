@@ -1,6 +1,8 @@
 from urllib.parse import urlencode
 
-from flask import Blueprint, abort, redirect, render_template, jsonify, request, url_for
+import requests
+
+from flask import Blueprint, abort, flash, redirect, render_template, jsonify, request, url_for
 from werkzeug.exceptions import HTTPException
 from ...auth import jwt_required, get_current_user
 from ...eyrie import (
@@ -11,6 +13,8 @@ from ...eyrie import (
 
 bp = Blueprint('sample', __name__, url_prefix='', template_folder='templates')
 
+QC_STATUSES = ('passed', 'failed', 'unprocessed')
+COMMENT_TYPES = {'qc': 'QC comment', 'general': 'General comment'}
 FLAG_ACTIONS = {'top_hit': 'Marked {} as top hits', 'contaminant': 'Marked {} as contaminants', 'clear': 'Cleared flags on {}'}
 
 @bp.route("/sample/<sample_id>")
@@ -100,6 +104,49 @@ def flag_species(sample_id):
         message = 'No species selected'
     back = url_for('sample.sample_classification', sample_id=sample_id)
     return redirect(f"{back}?{urlencode({'message': message})}")
+
+
+def back_to_overview(sample_id):
+    return_to = request.form.get('return_to') or None
+    return redirect(url_for('sample.sample_overview', sample_id=sample_id, return_to=return_to))
+
+
+@bp.route("/sample/<sample_id>/qc", methods=['POST'])
+@jwt_required
+def set_qc(sample_id):
+    """Set the sample's QC status, with a comment that failing requires"""
+    status = request.form.get('status')
+    if status not in QC_STATUSES:
+        abort(400)
+    comment = request.form.get('comment', '').strip() or None
+    if status == 'failed' and not comment:
+        flash('Give a reason when failing QC', 'error')
+    else:
+        try:
+            update_sample_qc(sample_id, {'qc': status, 'comment': comment})
+            flash(f'QC set to {status}', 'success')
+        except requests.RequestException as error:
+            flash(f'Failed to set QC: {error}', 'error')
+    return back_to_overview(sample_id)
+
+
+@bp.route("/sample/<sample_id>/comments", methods=['POST'])
+@jwt_required
+def add_comment(sample_id):
+    """Add a QC or general comment to the sample"""
+    kind = request.form.get('type')
+    if kind not in COMMENT_TYPES:
+        abort(400)
+    comment = request.form.get('comment', '').strip()
+    if comment:
+        try:
+            update_sample_comment(sample_id, {'type': kind, 'comment': comment})
+            flash(f'{COMMENT_TYPES[kind]} added', 'success')
+        except requests.RequestException as error:
+            flash(f'Failed to add the comment: {error}', 'error')
+    else:
+        flash('Write a comment first', 'error')
+    return back_to_overview(sample_id)
 
 
 @bp.route("/sample/<sample_id>/nanoplot")

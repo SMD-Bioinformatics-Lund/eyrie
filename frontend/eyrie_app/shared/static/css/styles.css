@@ -181,11 +181,6 @@ body {
     border: 2px solid #dee2e6;
 }
 
-.krona-container {
-    border: 2px solid #dee2e6;
-    background-color: white;
-}
-
 /* Classification Summary Card Styles */
 .classification-summary-card .card-body {
     padding: 1rem;
@@ -223,23 +218,42 @@ body {
     color: #14532d;
 }
 
-/* QC Comments Styling */
-.qc-comment-item {
-    transition: all 0.2s ease;
+/* Sample overview */
+.overview-review-row > div {
+    height: 75vh;
 }
 
-.qc-comment-item:hover {
-    background-color: #e9ecef !important;
-    transform: translateX(2px);
+.read-quality-plot {
+    height: 75vh;
 }
 
-.qc-comment-text {
+.comment-item {
+    border-left: 3px solid;
+    background-color: #f8f9fa;
+}
+
+.comment-qc {
+    border-left-color: #ffc107;
+}
+
+.comment-general {
+    border-left-color: #0dcaf0;
+}
+
+.comment-badge-qc {
+    background-color: #fff3cd;
+    color: #664d03;
+}
+
+.comment-badge-general {
+    background-color: #cff4fc;
+    color: #055160;
+}
+
+.comment-text {
     font-size: 0.9rem;
     line-height: 1.4;
-}
-
-.qc-comment-meta {
-    font-size: 0.75rem;
+    white-space: pre-line;
 }
 
 /* Sortable table headers */

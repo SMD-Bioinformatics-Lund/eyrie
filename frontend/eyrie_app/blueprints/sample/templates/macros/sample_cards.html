@@ -1,408 +1,284 @@
-{% macro general_info_card(sample=None) %}
-<!-- General Information Card -->
-<div class="card mb-4">
-    <div class="card-header bg-info text-dark">
-        <h6 class="mb-0">
-            <i class="bi bi-info-circle me-2"></i>General Information
-        </h6>
+{% macro card_header(icon, title) %}
+<div class="card-header bg-eyrie-green text-white">
+    <h6 class="mb-0"><i class="bi bi-{{ icon }} me-2"></i>{{ title }}</h6>
+</div>
+{% endmacro %}
+
+{% macro sample_header(sample, return_to=None) %}
+{% set qc = sample.qc or 'unprocessed' %}
+{% set qc_by = sample | qc_reviewer %}
+<div class="card mb-3">
+    <div class="card-body d-flex flex-wrap align-items-center gap-3 py-2">
+        <div>
+            <div class="h5 mb-0">{{ sample.sample_name or sample.sample_id }}</div>
+            <small class="text-muted">{{ sample.sample_id }}</small>
+        </div>
+        <div class="vr"></div>
+        <div class="small">
+            <div class="text-muted">Run</div>
+            <div>{{ sample.sequencing_run_id or '--' }}</div>
+        </div>
+        <div class="small">
+            <div class="text-muted">LIMS ID</div>
+            <div>{{ sample.lims_id or '--' }}</div>
+        </div>
+        <div class="small">
+            <div class="text-muted">Classification</div>
+            <div>{{ sample.classification or '--' }}</div>
+        </div>
+        <div class="vr"></div>
+        <div class="small">
+            <div class="text-muted">QC</div>
+            <span id="currentQCStatus" class="badge {{ qc | qc_badge_class }}">{{ qc.upper() }}</span>
+        </div>
+        <div class="small">
+            <div class="text-muted">QC by</div>
+            <div>{% if qc_by %}<span title="{{ qc_by | reviewer_title }}">{{ qc_by.full_name or qc_by.user }}</span>{% else %}--{% endif %}</div>
+        </div>
+        <div class="ms-auto d-flex gap-2">
+            <form method="post" action="{{ url_for('sample.set_qc', sample_id=sample.sample_id) }}" class="d-flex gap-2">
+                <input type="hidden" name="return_to" value="{{ return_to or '' }}">
+                <button class="btn btn-success btn-sm" name="status" value="passed"><i class="bi bi-check-lg me-1"></i>Pass</button>
+                <button type="button" class="btn btn-danger btn-sm" data-bs-toggle="modal" data-bs-target="#qcFailModal"><i class="bi bi-x-lg me-1"></i>Fail</button>
+                <button class="btn btn-outline-secondary btn-sm" name="status" value="unprocessed" title="Set QC back to unprocessed"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>
+            </form>
+            <form method="post" action="{{ url_for('samples.export_samples') }}">
+                <input type="hidden" name="sample_ids" value="{{ sample.sample_id }}">
+                <input type="hidden" name="id_field" value="lims_id">
+                <button class="btn btn-outline-primary btn-sm"><i class="bi bi-download me-1"></i>Export LIMS</button>
+            </form>
+        </div>
     </div>
+</div>
+{% endmacro %}
+
+{% macro flash_messages() %}
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% for category, message in messages %}
+<div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show py-2" role="alert">
+    {{ message }}
+    <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
+</div>
+{% endfor %}
+{% endwith %}
+{% endmacro %}
+
+{% macro comments_card(sample, return_to=None) %}
+<div class="card h-100" id="comments">
+    {{ card_header('chat-text', 'Comments') }}
+    <div class="card-body d-flex flex-column overflow-hidden">
+        <form method="post" action="{{ url_for('sample.add_comment', sample_id=sample.sample_id) }}">
+            <input type="hidden" name="return_to" value="{{ return_to or '' }}">
+            <textarea class="form-control mb-2" name="comment" rows="2" placeholder="Add a comment..." required></textarea>
+            <div class="d-flex justify-content-between align-items-center">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Comment type">
+                    <input type="radio" class="btn-check" name="type" value="qc" id="commentTypeQC" checked>
+                    <label class="btn btn-outline-warning" for="commentTypeQC">QC</label>
+                    <input type="radio" class="btn-check" name="type" value="general" id="commentTypeGeneral">
+                    <label class="btn btn-outline-info" for="commentTypeGeneral">General</label>
+                </div>
+                <button class="btn btn-primary btn-sm"><i class="bi bi-plus-circle me-1"></i>Add comment</button>
+            </div>
+        </form>
+        <div class="flex-grow-1 overflow-auto mt-3">
+            {% for entry in sample | comments | reverse %}
+                {% set kind = entry.type or 'qc' %}
+                <div class="comment-item comment-{{ kind }} mb-2 p-2 rounded">
+                    <div class="comment-text mb-1">{{ entry.comment }}</div>
+                    <small class="text-muted">
+                        <span class="badge comment-badge-{{ kind }} me-1">{{ 'QC' if kind == 'qc' else 'General' }}</span>
+                        {% if entry.full_name or entry.user %}<i class="bi bi-person me-1"></i>{{ entry.full_name or entry.user }}<span class="mx-1">•</span>{% endif %}
+                        <i class="bi bi-clock me-1"></i>{{ entry.timestamp | format_date }}
+                    </small>
+                </div>
+            {% else %}
+                <div class="text-muted fst-italic small">No comments yet</div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endmacro %}
+
+{% macro krona_plot_card(sample, analysis_base_path='') %}
+<div class="card h-100">
+    {{ card_header('pie-chart', 'Krona') }}
+    <div class="card-body p-0">
+        {% if sample.files and sample.files.krona %}
+            <iframe class="w-100 h-100 border-0"
+                    src="{{ url_for('sample.serve_data_file_endpoint', file_path=analysis_base_path ~ '/' ~ sample.files.krona) }}">
+            </iframe>
+        {% else %}
+            <div class="d-flex align-items-center justify-content-center h-100 text-muted fst-italic">No Krona plot available</div>
+        {% endif %}
+    </div>
+</div>
+{% endmacro %}
+
+{% macro detail_row(label, value, suffix='', cell_class='') %}
+{% if value is defined and value is not none and value != '' %}
+<tr><th scope="row">{{ label }}</th><td class="{{ cell_class }}" title="{{ value }}">{{ value }}{{ suffix }}</td></tr>
+{% endif %}
+{% endmacro %}
+
+{% macro sample_details_card(sample) %}
+{% set metadata = sample.metadata or {} %}
+{% set has_metadata = metadata.values() | reject('none') | reject('equalto', '') | list | length > 0 %}
+<div class="card h-100">
+    {{ card_header('info-circle', 'Sample details') }}
     <div class="card-body p-0">
         <table class="table table-sm table-hover compact-table key-value-table mb-0">
             <tbody>
-                <tr><th scope="row">Sample Name</th><td title="{{ sample.sample_name or '' }}">{{ sample.sample_name or '--' }}</td></tr>
-                <tr><th scope="row">Sample ID</th><td title="{{ sample.sample_id or '' }}">{{ sample.sample_id or '--' }}</td></tr>
-                <tr><th scope="row">Sequencing Run ID</th><td title="{{ sample.sequencing_run_id or '' }}">{{ sample.sequencing_run_id or '--' }}</td></tr>
-                <tr><th scope="row">LIMS ID</th><td title="{{ sample.lims_id or '' }}">{{ sample.lims_id or '--' }}</td></tr>
-                <tr><th scope="row">Classification</th><td>
-                    {{ sample.classification if sample and sample.classification else '--' }}
-                </td></tr>
-                <tr><th scope="row">Created Date</th><td>{{ (sample.created_date | string)[:16] | replace('T', ' ') if sample and sample.created_date else '--' }}</td></tr>
-                <tr><th scope="row">Updated Date</th><td>{{ (sample.updated_date | string)[:16] | replace('T', ' ') if sample and sample.updated_date else '--' }}</td></tr>
+                {{ detail_row('Pipeline', sample.pipeline_software) }}
+                {{ detail_row('Created', (sample.created_date | string)[:16] | replace('T', ' ') if sample.created_date else none) }}
+                {{ detail_row('Updated', (sample.updated_date | string)[:16] | replace('T', ' ') if sample.updated_date else none) }}
+                {% if has_metadata %}
+                    {{ detail_row('Category', metadata.category) }}
+                    {{ detail_row('Sample type', metadata.sample_type) }}
+                    {{ detail_row('Material', metadata.material) }}
+                    {{ detail_row('Dilution', metadata.dilution) }}
+                    {{ detail_row('Spike concentration', metadata.spike_concentration) }}
+                    {{ detail_row('Library concentration', metadata.library_concentration, ' ng/μL', metadata.library_concentration | library_concentration_class) }}
+                    {% if metadata.multiple_finds is defined and metadata.multiple_finds is not none %}{{ detail_row('Multiple finds', 'Yes' if metadata.multiple_finds else 'No') }}{% endif %}
+                    {{ detail_row('Sanger expected species', metadata.sanger_expected_species) }}
+                    {{ detail_row('Extraction kit', metadata.extraction_kit) }}
+                    {{ detail_row('Extraction kit lot', metadata.extraction_kit_lot_number) }}
+                    {{ detail_row('Library prep kit', metadata.library_prep_kit) }}
+                    {{ detail_row('Library prep kit lot', metadata.library_prep_kit_lot_number) }}
+                {% endif %}
             </tbody>
         </table>
+        {% if not has_metadata %}
+            <div class="text-muted fst-italic small p-2">No metadata uploaded</div>
+        {% endif %}
     </div>
 </div>
 {% endmacro %}
 
-{% macro qc_card(sample=None) %}
-<!-- QC Card -->
-<div class="card qc-card mb-4">
-    <div class="card-header bg-warning text-dark">
-        <h6 class="mb-0">
-            <i class="bi bi-check-circle me-2"></i>Quality Control
-        </h6>
+{% macro stat(value, label, colour) %}
+<div class="col text-center">
+    <div class="h6 text-{{ colour }} mb-0">{{ value }}</div>
+    <small class="text-muted">{{ label }}</small>
+</div>
+{% endmacro %}
+
+{% macro species_badges(label, species, colour) %}
+{% if species %}
+<div class="mt-2">
+    <small class="text-muted d-block mb-1">{{ label }}</small>
+    <div class="flagged-species-list">
+        {% for name in species %}<span class="badge bg-{{ colour }} me-1 mb-1">{{ name }}</span>{% endfor %}
     </div>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro classification_card(sample) %}
+{% set hits = sample.taxonomic_data.hits if sample.taxonomic_data and sample.taxonomic_data.hits else [] %}
+<div class="card h-100">
+    {{ card_header('flag', 'Classification') }}
     <div class="card-body">
-        <div class="mb-3">
-            <label class="form-label">Current Status:</label>
-            <div id="currentQCStatus">
-                {% if sample and sample.qc %}
-                    <span class="badge {{ sample.qc | qc_badge_class }}">{{ sample.qc.upper() }}</span>
-                {% else %}
-                    <span class="badge bg-secondary">UNPROCESSED</span>
-                {% endif %}
-            </div>
+        <div class="row g-2 mb-2">
+            {{ stat(sample.taxonomic_data.total_species or hits | length if sample.taxonomic_data else 0, 'Species', 'primary') }}
+            {{ stat(sample.flagged_top_hits | length if sample.flagged_top_hits else 0, 'Top hits', 'success') }}
+            {{ stat(sample.flagged_contaminants | length if sample.flagged_contaminants else 0, 'Contaminants', 'warning') }}
         </div>
-        <div class="d-grid gap-2">
-            <button class="btn btn-success qc-btn" data-qc-status="passed">
-                <i class="bi bi-check-lg me-2"></i>Pass
-            </button>
-            <button class="btn btn-danger qc-btn" data-qc-status="failed">
-                <i class="bi bi-x-lg me-2"></i>Fail
-            </button>
-            <button class="btn btn-outline-secondary qc-btn" data-qc-status="unprocessed">
-                <i class="bi bi-arrow-clockwise me-2"></i>Reset
-            </button>
+        <div class="row g-2">
+            {{ stat(hits | dominant_species if hits else '--', 'Dominant species', 'info') }}
+            {{ stat(hits | shannon_diversity if hits else '--', 'Shannon diversity', 'secondary') }}
         </div>
+        {{ species_badges('Top hits', sample.flagged_top_hits, 'success') }}
+        {{ species_badges('Contaminants', sample.flagged_contaminants, 'warning') }}
+        {{ species_badges('Spike', [sample.spike] if sample.spike else [], 'info') }}
     </div>
 </div>
 {% endmacro %}
 
-{% macro qc_comments_card(sample=None) %}
-<!-- QC Comments Card -->
-<div class="card qc-comment-card mb-4">
-    <div class="card-header bg-warning text-dark">
-        <h6 class="mb-0">
-            <i class="bi bi-clipboard-check me-2"></i>QC Comments
-        </h6>
-    </div>
-    <div class="card-body">
-        <!-- QC Comments Display -->
-        <div class="mb-3">
-            <div id="qcCommentsContainer" style="max-height: 200px; overflow-y: auto;">
-                {% if sample and sample.comments and sample.comments.qc and sample.comments.qc|length > 0 %}
-                    {% for qc_comment in sample.comments.qc %}
-                        <div class="qc-comment-item mb-2 p-2 bg-light rounded border-start border-warning border-3">
-                            <div class="qc-comment-text mb-1">{{ qc_comment.comment }}</div>
-                            <div class="qc-comment-meta">
-                                <small class="text-muted">
-                                    <i class="bi bi-person me-1"></i>{{ qc_comment.user }}
-                                    <span class="mx-1">•</span>
-                                    <i class="bi bi-clock me-1"></i>{{ qc_comment.timestamp | format_date }}
-                                </small>
-                            </div>
-                        </div>
-                    {% endfor %}
-                {% else %}
-                    <div class="text-muted fst-italic">
-                        <small>No QC comments yet</small>
-                    </div>
-                {% endif %}
-            </div>
-        </div>
-        
-        <!-- QC Comment Input -->
-        <div class="mb-3">
-            <textarea class="form-control" id="qcCommentInput" rows="2" placeholder="Add QC comment..."></textarea>
-        </div>
-        <div class="d-grid">
-            <button type="button" class="btn btn-warning text-dark" onclick="addQCComment()">
-                <i class="bi bi-plus-circle me-2"></i>Add QC Comment
-            </button>
-        </div>
-    </div>
-</div>
+{% macro read_stat(stats, key) %}
+{%- set value = stats[key] if stats else none -%}
+{%- if key == 'number_of_reads' -%}{{ value | format_number }}
+{%- elif key == 'total_bases' -%}{{ value | format_bases }}
+{%- elif 'quality' in key -%}{{ value | format_quality }}
+{%- else -%}{{ value | format_length }}
+{%- endif -%}
 {% endmacro %}
 
-{% macro general_comments_card(sample=None) %}
-<!-- General Comments Card -->
-<div class="card comment-card">
-    <div class="card-header bg-warning text-dark">
-        <h6 class="mb-0">
-            <i class="bi bi-chat-text me-2"></i>General Comments
-        </h6>
-    </div>
-    <div class="card-body">
-        <!-- General Comments Input -->
-        <div class="mb-3">
-            <textarea class="form-control" id="generalComments" rows="3" placeholder="Add general comments...">{{ (sample.comments.other if sample.comments else '') or '' if sample else '' }}</textarea>
-        </div>
-        <div class="d-grid">
-            <button type="button" class="btn btn-primary" onclick="saveGeneralComments()">
-                <i class="bi bi-save me-2"></i>Save General Comments
-            </button>
-        </div>
-    </div>
-</div>
-{% endmacro %}
-
-{% macro metadata_card(sample=None) %}
-<!-- Sample Metadata Card -->
-<div class="card metadata-card mb-4">
-    <div class="card-header bg-info text-dark">
-        <h6 class="mb-0">
-            <i class="bi bi-tags me-2"></i>Sample Metadata
-        </h6>
-    </div>
+{% macro read_stats_card(sample) %}
+{% set nanoplot = sample.nanoplot or {} %}
+{% set before = nanoplot.unprocessed.nanostats if nanoplot.unprocessed and nanoplot.unprocessed.nanostats else {} %}
+{% set after = nanoplot.processed.nanostats if nanoplot.processed and nanoplot.processed.nanostats else {} %}
+{% set rows = [
+    ('Reads', 'number_of_reads'), ('Total bases', 'total_bases'),
+    ('Mean length', 'mean_read_length'), ('Median length', 'median_read_length'),
+    ('Length N50', 'read_length_n50'), ('Length SD', 'stdev_read_length'),
+    ('Mean quality', 'mean_read_quality'), ('Median quality', 'median_read_quality'),
+] %}
+<div class="card h-100">
+    {{ card_header('bar-chart', 'Read statistics') }}
     <div class="card-body p-0">
-        <table class="table table-sm table-hover compact-table key-value-table mb-0">
+        {% if before or after %}
+        <table class="table table-sm table-hover compact-table mb-0">
+            <thead><tr><th></th><th class="text-end">Before trimming</th><th class="text-end">After trimming</th></tr></thead>
             <tbody>
-                <tr><th scope="row">Category</th><td>{{ sample.metadata.category or '--' if sample and sample.metadata else '--' }}</td></tr>
-                <tr><th scope="row">Sample Type</th><td>{{ sample.metadata.sample_type or '--' if sample and sample.metadata else '--' }}</td></tr>
-                <tr><th scope="row">Material</th><td>{{ sample.metadata.material or '--' if sample and sample.metadata else '--' }}</td></tr>
-                <tr><th scope="row">Dilution</th><td>{{ sample.metadata.dilution or '--' if sample and sample.metadata else '--' }}</td></tr>
-                <tr><th scope="row">Spike Concentration</th><td>{{ sample.metadata.spike_concentration or '--' if sample and sample.metadata else '--' }}</td></tr>
-                <tr><th scope="row">Library Concentration</th>
-                {% set concentration = sample.metadata.library_concentration if sample and sample.metadata else none %}
-                <td class="{{ concentration | library_concentration_class }}">{{ concentration ~ ' ng/μL' if concentration else '--' }}</td></tr>
-                <tr><th scope="row">Multiple Finds</th><td>
-  {% if sample and sample.metadata and sample.metadata.multiple_finds is not none %}
-    {{ 'True' if sample.metadata.multiple_finds else 'False' }}
-  {% else %}
-    --
-  {% endif %}
-</td></tr>
-                <tr><th scope="row">Sanger Expected Species</th><td>{{ sample.metadata.sanger_expected_species or '--' if sample and sample.metadata else '--' }}</td></tr>
-                <tr><th scope="row">Extraction Kit</th><td>{{ sample.metadata.extraction_kit or '--' if sample and sample.metadata else '--' }}</td></tr>
-                <tr><th scope="row">Extraction Kit Lot Number</th><td>{{ sample.metadata.extraction_kit_lot_number or '--' if sample and sample.metadata else '--' }}</td></tr>
-                <tr><th scope="row">Library Prep Kit</th><td>{{ sample.metadata.library_prep_kit or '--' if sample and sample.metadata else '--' }}</td></tr>
-                <tr><th scope="row">Library Prep Kit Lot Number</th><td>{{ sample.metadata.library_prep_kit_lot_number or '--' if sample and sample.metadata else '--' }}</td></tr>
+                {% for label, key in rows %}
+                <tr><th scope="row" class="text-nowrap">{{ label }}</th><td class="text-end">{{ read_stat(before, key) }}</td><td class="text-end">{{ read_stat(after, key) }}</td></tr>
+                {% endfor %}
             </tbody>
         </table>
+        {% else %}
+            <div class="text-muted fst-italic small p-2">No read statistics uploaded</div>
+        {% endif %}
     </div>
 </div>
 {% endmacro %}
 
-{% macro krona_plot_card(sample=None, analysis_base_path='') %}
-<!-- Krona Plot Card -->
-<div class="card">
-    <div class="card-header bg-eyrie-green text-white">
-        <h6 class="mb-0">
-            <i class="bi bi-pie-chart me-2"></i>Krona Classification Plot
-        </h6>
-    </div>
-    <div class="card-body p-0">
-        <div class="krona-container" style="height: 85vh;">
-            {% if sample and sample.files and sample.files.krona %}
-                <iframe style="width: 100%; height: 100%; border: none;"
-                        src="{{ url_for('sample.serve_data_file_endpoint', file_path=analysis_base_path ~ '/' ~ sample.files.krona) }}">
+{% macro read_quality_plots(sample, analysis_base_path='') %}
+{% set nanoplot = sample.nanoplot or {} %}
+{% set plots = [] %}
+{% for key, title in [('unprocessed', 'before trimming'), ('processed', 'after trimming')] %}
+    {% set files = nanoplot[key].files if nanoplot[key] and nanoplot[key].files else {} %}
+    {% if files.length_quality_scatter %}{% set _ = plots.append((title, files.length_quality_scatter)) %}{% endif %}
+{% endfor %}
+<div class="row g-3 mb-3">
+    {% for title, path in plots %}
+    <div class="col-lg-{{ 12 // plots | length }}">
+        <div class="card">
+            {{ card_header('graph-up', 'Read quality vs length, ' ~ title) }}
+            <div class="card-body p-0 read-quality-plot">
+                <iframe class="w-100 h-100 border-0"
+                        src="{{ url_for('sample.serve_data_file_endpoint', file_path=analysis_base_path ~ '/' ~ path) }}">
                 </iframe>
-            {% else %}
-                <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #6c757d;">
-                    <i>No Krona plot available</i>
-                </div>
-            {% endif %}
-        </div>
-    </div>
-</div>
-{% endmacro %}
-
-{% macro classification_summary_card(sample=None) %}
-<!-- Classification Summary Card -->
-<div class="card classification-summary-card mb-4">
-    <div class="card-header bg-eyrie-green text-white">
-        <h6 class="mb-0">
-            <i class="bi bi-flag me-2"></i>Classification Summary
-        </h6>
-    </div>
-    <div class="card-body">
-        <div class="row g-2">
-            <div class="col-4">
-                <div class="text-center">
-                    <div class="h6 text-primary mb-0">
-                        {% if sample and sample.taxonomic_data %}
-                            {{ sample.taxonomic_data.total_species or (sample.taxonomic_data.hits | length if sample.taxonomic_data.hits else 0) }}
-                        {% else %}
-                            0
-                        {% endif %}
-                    </div>
-                    <small class="text-muted">Total Species</small>
-                </div>
-            </div>
-            <div class="col-4">
-                <div class="text-center">
-                    <div class="h6 text-success mb-0">
-                        {{ (sample.flagged_top_hits | length) if sample and sample.flagged_top_hits else 0 }}
-                    </div>
-                    <small class="text-muted">Top Hits</small>
-                </div>
-            </div>
-            <div class="col-4">
-                <div class="text-center">
-                    <div class="h6 text-warning mb-0">
-                        {{ (sample.flagged_contaminants | length) if sample and sample.flagged_contaminants else 0 }}
-                    </div>
-                    <small class="text-muted">Contaminants</small>
-                </div>
-            </div>
-            <div class="col-6">
-                <div class="text-center">
-                    <div class="h6 text-info mb-0">
-                        {% if sample and sample.taxonomic_data and sample.taxonomic_data.hits %}
-                            {{ sample.taxonomic_data.hits | dominant_species }}
-                        {% else %}
-                            --
-                        {% endif %}
-                    </div>
-                    <small class="text-muted">Dominant Species</small>
-                </div>
-            </div>
-            <div class="col-6">
-                <div class="text-center">
-                    <div class="h6 text-secondary mb-0">
-                        {% if sample and sample.taxonomic_data and sample.taxonomic_data.hits %}
-                            {{ sample.taxonomic_data.hits | shannon_diversity }}
-                        {% else %}
-                            --
-                        {% endif %}
-                    </div>
-                    <small class="text-muted">Shannon Diversity</small>
-                </div>
-            </div>
-            {% if sample and sample.flagged_top_hits %}
-            <div class="col-12">
-                <hr class="my-2">
-                <small class="text-muted d-block mb-1">Top Hits:</small>
-                <div class="flagged-species-list">
-                    {% for species in sample.flagged_top_hits %}
-                        <span class="badge bg-success me-1 mb-1">{{ species }}</span>
-                    {% endfor %}
-                </div>
-            </div>
-            {% endif %}
-            {% if sample and sample.flagged_contaminants %}
-            <div class="col-12">
-                <hr class="my-2">
-                <small class="text-muted d-block mb-1">Contaminants:</small>
-                <div class="flagged-species-list">
-                    {% for species in sample.flagged_contaminants %}
-                        <span class="badge bg-warning me-1 mb-1">{{ species }}</span>
-                    {% endfor %}
-                </div>
-            </div>
-            {% endif %}
-            {% if sample and sample.spike %}
-            <div class="col-12">
-                <hr class="my-2">
-                <small class="text-muted d-block mb-1">Spike Species:</small>
-                <div class="flagged-species-list">
-                    <span class="badge bg-info me-1 mb-1">{{ sample.spike }}</span>
-                </div>
-            </div>
-            {% endif %}
-        </div>
-    </div>
-</div>
-{% endmacro %}
-
-{% macro summary_statistics_card(sample=None) %}
-<!-- Summary Statistics Card -->
-<div class="card stats-card mb-4">
-    <div class="card-header bg-eyrie-green text-white">
-        <h6 class="mb-0">
-            <i class="bi bi-bar-chart me-2"></i>Summary Statistics
-        </h6>
-    </div>
-    <div class="card-body">
-        <div class="row g-2">
-            {% set nano_stats = (sample.nanoplot.processed.nanostats if sample and sample.nanoplot and sample.nanoplot.processed and sample.nanoplot.processed.nanostats else (sample.nanoplot.unprocessed.nanostats if sample and sample.nanoplot and sample.nanoplot.unprocessed and sample.nanoplot.unprocessed.nanostats else {})) %}
-            <div class="col-6">
-                <div class="text-center">
-                    <div class="h5 text-primary mb-0">{{ nano_stats.number_of_reads | format_number }}</div>
-                    <small class="text-muted">Number of Reads</small>
-                </div>
-            </div>
-            <div class="col-6">
-                <div class="text-center">
-                    <div class="h5 text-success mb-0">{{ nano_stats.mean_read_length | format_length }}</div>
-                    <small class="text-muted">Mean Read Length</small>
-                </div>
-            </div>
-            <div class="col-6">
-                <div class="text-center">
-                    <div class="h5 text-info mb-0">{{ nano_stats.mean_read_quality | format_quality }}</div>
-                    <small class="text-muted">Mean Read Quality</small>
-                </div>
-            </div>
-            <div class="col-6">
-                <div class="text-center">
-                    <div class="h5 text-warning mb-0">{{ nano_stats.median_read_length | format_length }}</div>
-                    <small class="text-muted">Median Read Length</small>
-                </div>
-            </div>
-            <div class="col-6">
-                <div class="text-center">
-                    <div class="h5 text-secondary mb-0">{{ nano_stats.median_read_quality | format_quality }}</div>
-                    <small class="text-muted">Median Read Quality</small>
-                </div>
-            </div>
-            <div class="col-6">
-                <div class="text-center">
-                    <div class="h5 text-danger mb-0">{{ nano_stats.read_length_n50 | format_length }}</div>
-                    <small class="text-muted">Read Length N50</small>
-                </div>
-            </div>
-            <div class="col-6">
-                <div class="text-center">
-                    <div class="h5 text-dark mb-0">{{ nano_stats.stdev_read_length | format_length }}</div>
-                    <small class="text-muted">STDEV Read Length</small>
-                </div>
-            </div>
-            <div class="col-6">
-                <div class="text-center">
-                    <div class="h5 text-muted mb-0">{{ nano_stats.total_bases | format_bases }}</div>
-                    <small class="text-muted">Total Bases</small>
-                </div>
             </div>
         </div>
     </div>
-</div>
-{% endmacro %}
-
-{% macro quality_plot_card(sample=None, analysis_base_path='') %}
-<!-- Read Quality Plot Card -->
-<div class="card plot-card mb-4">
-    <div class="card-header bg-eyrie-green text-white">
-        <h6 class="mb-0">
-            <i class="bi bi-graph-up me-2"></i>Read Quality vs Length
-        </h6>
-    </div>
-    <div class="card-body p-0">
-        <div style="height: 85vh;">
-            {% if sample and sample.nanoplot and sample.nanoplot.unprocessed and sample.nanoplot.unprocessed.files and sample.nanoplot.unprocessed.files.length_quality_scatter %}
-                <iframe id="qualityFrame"
-                        style="width: 100%; height: 100%; border: none;"
-                        src="{{ url_for('sample.serve_data_file_endpoint', file_path=analysis_base_path ~ '/' ~ sample.nanoplot.unprocessed.files.length_quality_scatter) }}">
-                </iframe>
-            {% elif sample and sample.nanoplot and sample.nanoplot.processed and sample.nanoplot.processed.files and sample.nanoplot.processed.files.length_quality_scatter %}
-                <iframe id="qualityFrame"
-                        style="width: 100%; height: 100%; border: none;"
-                        src="{{ url_for('sample.serve_data_file_endpoint', file_path=analysis_base_path ~ '/' ~ sample.nanoplot.processed.files.length_quality_scatter) }}">
-                </iframe>
-            {% else %}
-                <div style="display: flex; align-items: center; justify-content: center; height: 100%; color: #6c757d;">
-                    <i>No quality plot available</i>
-                </div>
-            {% endif %}
+    {% else %}
+    <div class="col-12">
+        <div class="card">
+            {{ card_header('graph-up', 'Read quality vs length') }}
+            <div class="card-body text-muted fst-italic small">No read quality plots available</div>
         </div>
     </div>
+    {% endfor %}
 </div>
 {% endmacro %}
 
-{% macro qc_fail_modal() %}
-<!-- QC Fail Modal -->
+{% macro qc_fail_modal(sample, return_to=None) %}
 <div class="modal fade" id="qcFailModal" tabindex="-1">
     <div class="modal-dialog">
-        <div class="modal-content">
+        <form class="modal-content" method="post" action="{{ url_for('sample.set_qc', sample_id=sample.sample_id) }}">
+            <input type="hidden" name="return_to" value="{{ return_to or '' }}">
             <div class="modal-header">
-                <h5 class="modal-title">
-                    <i class="bi bi-exclamation-triangle me-2"></i>Mark QC as Failed
-                </h5>
+                <h5 class="modal-title"><i class="bi bi-exclamation-triangle me-2"></i>Mark QC as failed</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <div class="mb-3">
-                    <label for="failureComments" class="form-label">Failure Reason (Required):</label>
-                    <textarea class="form-control" id="failureComments" rows="3" placeholder="Describe why this sample failed QC..."></textarea>
-                </div>
+                <label for="failureComments" class="form-label">Reason, added as a QC comment:</label>
+                <textarea class="form-control" id="failureComments" name="comment" rows="3" placeholder="Describe why this sample failed QC..." required></textarea>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-danger" id="confirmFailQCBtn">
-                    <i class="bi bi-x-lg me-2"></i>Mark as Failed
-                </button>
+                <button class="btn btn-danger" name="status" value="failed"><i class="bi bi-x-lg me-2"></i>Mark as failed</button>
             </div>
-        </div>
+        </form>
     </div>
 </div>
 {% endmacro %}
