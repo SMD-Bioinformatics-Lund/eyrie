@@ -463,7 +463,7 @@ async def get_qc_overview_analysis(sequencing_run_id: str) -> Dict[str, Any]:
                 material_type_counts[material_type] = material_type_counts.get(material_type, 0) + 1
 
             # Count QC statuses
-            qc = sample.get('qc') or 'unprocessed'
+            qc = sample.get('qc', 'unprocessed')
             qc_status_counts[qc] = qc_status_counts.get(qc, 0) + 1
 
             # Count classification types
