@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from eyrie_api.database.async_sample_operations import flag_changes, reupload_update
+from eyrie_api.database.async_sample_operations import flag_changes, new_sample, reupload_update
 from eyrie_api.models.samples import SampleUpdate
 
 UPLOADER = {'username': 'uploader', 'full_name': 'Ada Uploader'}
@@ -24,6 +24,12 @@ def test_reupload_keeps_review_work_and_results_missing_from_the_upload():
     reset = reupload_update(UPLOAD, EXISTING, UPLOADER, reset_review=True)
     assert set(reset['$set']) == {'taxonomic_data', 'nanoplot', 'qc', 'comments', 'flagged_top_hits', 'flagged_contaminants', 'updated_date'}
     assert reset['$set']['comments']['qc'][-1]['comment'] == 'Results re-uploaded, review reset'
+
+
+def test_new_samples_leave_out_fields_the_upload_lacks():
+    sample = new_sample(UPLOAD)
+    assert 'metadata' not in sample and 'nanoplot' not in sample
+    assert sample['lims_id'] == 'LIMS_new'
 
 
 def test_qc_is_reset_only_when_the_species_or_abundances_change():

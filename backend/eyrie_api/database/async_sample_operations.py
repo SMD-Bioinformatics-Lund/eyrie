@@ -114,7 +114,8 @@ def merged_fields(path: str, value: Any, existing: Any) -> Dict[str, Any]:
 
 def new_sample(sample_data: Dict[str, Any]) -> Dict[str, Any]:
     now = datetime.now()
-    return {**{k: v for k, v in sample_data.items() if k != 'sample_id'}, 'created_date': now, 'updated_date': now}
+    fields = {k: v for k, v in sample_data.items() if k != 'sample_id' and v is not None}
+    return {**fields, 'created_date': now, 'updated_date': now}
 
 
 def reupload_update(sample_data: Dict[str, Any], existing: Dict[str, Any], user: Dict[str, Any], reset_review: bool = False) -> Dict[str, Any]:
@@ -195,9 +196,10 @@ async def update_sample_qc(sample_id: str, qc_status: str, comment_text: Optiona
 async def update_sample_category(sample_id: str, category: str) -> bool:
     """Set the sample's metadata category."""
     async with get_db_connection() as db:
+        metadata = {'$cond': [{'$eq': [{'$type': '$metadata'}, 'object']}, '$metadata', {}]}
         result = await db.samples.update_one(
             {'sample_id': sample_id},
-            {'$set': {'metadata.category': category, 'updated_date': datetime.now()}}
+            [{'$set': {'metadata': {'$mergeObjects': [metadata, {'category': category}]}, 'updated_date': datetime.now()}}]
         )
         return result.matched_count > 0
 
@@ -295,7 +297,7 @@ async def get_contamination_analysis(sequencing_run_id: str) -> Dict[str, Any]:
                         species_to_negative_controls[species].append(sample_name)
                     if species not in neg_control_species_abundances:
                         neg_control_species_abundances[species] = {}
-                    neg_control_species_abundances[species][sample_name] = hit.get('abundance', 0)
+                    neg_control_species_abundances[species][sample_name] = (hit.get('abundance') or 0)
                     if species not in neg_control_species_counts:
                         neg_control_species_counts[species] = {}
                     neg_control_species_counts[species][sample_name] = hit.get('estimated_counts')
@@ -343,9 +345,9 @@ async def get_contamination_analysis(sequencing_run_id: str) -> Dict[str, Any]:
             for sample in normal_samples:
                 # Find this species in the sample's hits
                 for hit in sample_hits(sample):
-                    hit_species = hit.get('species', '').strip()
+                    hit_species = (hit.get('species') or '').strip()
                     if hit_species == species:
-                        abundance = hit.get('abundance', 0)
+                        abundance = (hit.get('abundance') or 0)
                         abundances.append(abundance)
                         detected_samples.append(sample.get('sample_name') or sample.get('sample_id'))
                         estimated_counts_list.append(hit.get('estimated_counts'))
@@ -446,7 +448,7 @@ async def get_qc_overview_analysis(sequencing_run_id: str) -> Dict[str, Any]:
         classification_counts = {}
 
         for sample in all_samples:
-            metadata = sample.get('metadata', {})
+            metadata = sample.get('metadata') or {}
             sample_type = metadata.get('sample_type')
             multiple_finds = metadata.get('multiple_finds')
             sanger_expected = metadata.get('sanger_expected_species')
@@ -461,7 +463,7 @@ async def get_qc_overview_analysis(sequencing_run_id: str) -> Dict[str, Any]:
                 material_type_counts[material_type] = material_type_counts.get(material_type, 0) + 1
 
             # Count QC statuses
-            qc = sample.get('qc', 'unprocessed')
+            qc = sample.get('qc') or 'unprocessed'
             qc_status_counts[qc] = qc_status_counts.get(qc, 0) + 1
 
             # Count classification types
@@ -475,9 +477,9 @@ async def get_qc_overview_analysis(sequencing_run_id: str) -> Dict[str, Any]:
 
                 if taxonomic_hits:
                     # Get top hit (highest abundance)
-                    top_hit = max(taxonomic_hits, key=lambda x: x.get('abundance', 0))
-                    detected_species = top_hit.get('species', '').strip().lower()
-                    detected_genus = top_hit.get('genus', '').strip().lower()
+                    top_hit = max(taxonomic_hits, key=lambda x: x.get('abundance') or 0)
+                    detected_species = (top_hit.get('species') or '').strip().lower()
+                    detected_genus = (top_hit.get('genus') or '').strip().lower()
 
                     # Check species-level match
                     if detected_species and detected_species == sanger_expected.strip().lower():
@@ -526,9 +528,9 @@ async def get_read_quality_analysis(sequencing_run_id: str) -> Dict[str, Any]:
 
         for sample in samples:
             sample_id = sample.get('sample_id')
-            nanoplot = sample.get('nanoplot', {})
-            processed_stats = nanoplot.get('processed', {}).get('nanostats', {})
-            unprocessed_stats = nanoplot.get('unprocessed', {}).get('nanostats', {})
+            nanoplot = sample.get('nanoplot') or {}
+            processed_stats = (nanoplot.get('processed') or {}).get('nanostats') or {}
+            unprocessed_stats = (nanoplot.get('unprocessed') or {}).get('nanostats') or {}
 
             # Include sample if it has any nanoplot data (even if nanostats are empty)
             if nanoplot and (nanoplot.get('processed') or nanoplot.get('unprocessed')):
@@ -592,16 +594,16 @@ async def get_taxonomic_diversity_analysis(sequencing_run_id: str) -> Dict[str, 
         coverage_data = []
         for sample in samples:
             sample_id = sample.get('sample_id')
-            sample_type = sample.get('metadata', {}).get('sample_type')
+            sample_type = (sample.get('metadata') or {}).get('sample_type')
             hits = sample_hits(sample)
 
             if hits:
                 # Calculate Shannon diversity index
-                total_abundance = sum(hit.get('abundance', 0) for hit in hits)
+                total_abundance = sum((hit.get('abundance') or 0) for hit in hits)
                 shannon_diversity = 0
                 if total_abundance > 0:
                     for hit in hits:
-                        abundance = hit.get('abundance', 0)
+                        abundance = (hit.get('abundance') or 0)
                         if abundance > 0:
                             proportion = abundance / total_abundance
                             shannon_diversity -= proportion * math.log(proportion)
@@ -611,7 +613,7 @@ async def get_taxonomic_diversity_analysis(sequencing_run_id: str) -> Dict[str, 
                     'sample_type': sample_type,
                     'total_species': len(hits),
                     'shannon_diversity': shannon_diversity,
-                    'top_species_abundance': max(hit.get('abundance', 0) for hit in hits) if hits else 0
+                    'top_species_abundance': max((hit.get('abundance') or 0) for hit in hits) if hits else 0
                 })
 
         return {
@@ -645,7 +647,7 @@ async def get_positive_control_validation(sequencing_run_id: str) -> Dict[str, A
         validation_results = []
         for control in positive_controls:
             sample_id = control.get('sample_id')
-            metadata = control.get('metadata', {})
+            metadata = control.get('metadata') or {}
             hits = sample_hits(control)
 
             # Check if expected species are detected
@@ -655,12 +657,12 @@ async def get_positive_control_validation(sequencing_run_id: str) -> Dict[str, A
             top_species = None
             expected_detected = False
             if hits:
-                top_hit = max(hits, key=lambda x: x.get('abundance', 0))
+                top_hit = max(hits, key=lambda x: x.get('abundance') or 0)
                 top_species = top_hit.get('species')
 
                 if expected_species:
                     expected_detected = any(
-                        hit.get('species', '').lower() == expected_species.lower()
+                        (hit.get('species') or '').lower() == expected_species.lower()
                         for hit in hits
                     )
 

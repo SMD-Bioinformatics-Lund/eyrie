@@ -245,18 +245,18 @@ def group_by_time_period(samples: List[Dict]) -> Dict[str, List[Dict]]:
 
 def get_nanostats(sample: Dict, read_quality_filtering: str) -> Dict:
     """Get nanostats from sample based on read quality filtering setting."""
-    nanoplot = sample.get("nanoplot", {})
+    nanoplot = sample.get("nanoplot") or {}
 
     if read_quality_filtering == "processed":
-        return nanoplot.get("processed", {}).get("nanostats", {})
+        return (nanoplot.get("processed") or {}).get("nanostats") or {}
     elif read_quality_filtering == "unprocessed":
-        return nanoplot.get("unprocessed", {}).get("nanostats", {})
+        return (nanoplot.get("unprocessed") or {}).get("nanostats") or {}
     else:
         # Default to processed if available, else unprocessed
-        processed_stats = nanoplot.get("processed", {}).get("nanostats")
+        processed_stats = (nanoplot.get("processed") or {}).get("nanostats")
         if processed_stats:
             return processed_stats
-        return nanoplot.get("unprocessed", {}).get("nanostats", {})
+        return (nanoplot.get("unprocessed") or {}).get("nanostats") or {}
 
 
 def _average_nanostats_field(samples: List[Dict], field: str, read_quality_filtering: str) -> float:

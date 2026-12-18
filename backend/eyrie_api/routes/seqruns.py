@@ -279,7 +279,7 @@ async def flag_species_as_contamination(seqrun_id: str, species_name: str, curre
             # Look for the species in the taxonomic hits
             species_found = False
             for hit in sample_hits(sample):
-                if hit.get('species', '').strip() == species_name.strip():
+                if (hit.get('species') or '').strip() == species_name.strip():
                     species_found = True
                     break
 
