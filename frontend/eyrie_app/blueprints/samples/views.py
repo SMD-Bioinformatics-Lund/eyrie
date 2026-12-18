@@ -1,5 +1,6 @@
 from urllib.parse import urlencode
 
+import requests
 from flask import Blueprint, Response, abort, redirect, render_template, request, jsonify, url_for
 from werkzeug.exceptions import HTTPException
 from ...auth import get_current_user, jwt_required
@@ -47,12 +48,26 @@ def back_to_table(message):
     return redirect(f"{next_url}{separator}{urlencode({'message': message})}")
 
 
-def sample_count(sample_ids):
-    return f"{len(sample_ids)} sample{'' if len(sample_ids) == 1 else 's'}"
+def sample_count(count):
+    return f"{count} sample{'' if count == 1 else 's'}"
 
 
 def selected_sample_ids():
     return request.form.getlist('sample_ids')
+
+
+def update_each(sample_ids, update, done):
+    """Apply update to each sample and report how many it worked for, naming the ones it failed for."""
+    failed = []
+    for sample_id in sample_ids:
+        try:
+            update(sample_id)
+        except requests.RequestException:
+            failed.append(sample_id)
+    message = f'{done} for {sample_count(len(sample_ids) - len(failed))}'
+    if failed:
+        message += f". Could not update {', '.join(failed)}"
+    return back_to_table(message)
 
 
 def tsv_value(value):
@@ -110,9 +125,8 @@ def set_samples_qc():
     if not sample_ids:
         return back_to_table('No samples selected')
     comment = request.form.get('qc_comment', '').strip() or None
-    for sample_id in sample_ids:
-        update_sample_qc(sample_id, {'qc': qc, 'comment': comment})
-    return back_to_table(f'QC set to {qc} for {sample_count(sample_ids)}')
+    return update_each(sample_ids, lambda sample_id: update_sample_qc(sample_id, {'qc': qc, 'comment': comment}),
+                       f'QC set to {qc}')
 
 
 @bp.route("/samples/category", methods=['POST'])
@@ -128,9 +142,8 @@ def update_samples_category():
     sample_ids = selected_sample_ids()
     if not sample_ids:
         return back_to_table('No samples selected')
-    for sample_id in sample_ids:
-        update_sample_category(sample_id, category)
-    return back_to_table(f'Category set to {category} for {sample_count(sample_ids)}')
+    return update_each(sample_ids, lambda sample_id: update_sample_category(sample_id, category),
+                       f'Category set to {category}')
 
 
 # API Endpoints
