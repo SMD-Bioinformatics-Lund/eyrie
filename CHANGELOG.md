@@ -7,6 +7,9 @@ All notable changes to the Eyrie sample management system will be documented in 
 ### Added
 
 ### Fixed
+ - Fixed setting the category of a sample uploaded without metadata
+ - Fixed the run QC overview, read quality and trends failing on samples without metadata, read statistics or abundances
+ - Fixed one failing sample stopping Manage Samples from setting QC or category for the rest; the samples it failed for are listed
 
 ### Changed
 
