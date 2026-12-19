@@ -1,9 +1,10 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 import os
 import sys
 import platform
 
 from eyrie_api.__version__ import __version__
+from eyrie_api.routes.auth import require_admin
 
 system_router = APIRouter(prefix="/system", tags=["system"])
 
@@ -35,8 +36,8 @@ async def system_info():
     }
 
 @system_router.get("/debug")
-async def debug_info():
-    """Debug information for troubleshooting"""
+async def debug_info(current_user: dict = Depends(require_admin)):
+    """Debug information for troubleshooting (admin only)"""
     try:
         return {
             "status": "running",
