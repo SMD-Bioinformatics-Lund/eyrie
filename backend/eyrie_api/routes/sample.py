@@ -23,7 +23,7 @@ async def run_negative_controls(sample):
 
 
 @router.get("/{sample_id}")
-async def get_sample(sample_id: str):
+async def get_sample(sample_id: str, current_user: dict = Depends(get_current_user)):
     try:
         sample = await find_sample(sample_id)
         if not sample:
@@ -188,7 +188,7 @@ async def update_species_flags(
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/{sample_id}/negative-controls")
-async def get_negative_controls(sample_id: str):
+async def get_negative_controls(sample_id: str, current_user: dict = Depends(get_current_user)):
     """Get the negative controls from the same sequencing run that the sample is compared with"""
     try:
         # First, get the main sample to find its sequencing_run_id

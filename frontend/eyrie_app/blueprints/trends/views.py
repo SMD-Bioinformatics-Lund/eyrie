@@ -19,7 +19,7 @@ def index():
 
 
 # API Endpoints
-@trends_bp.route("/api/trends/data", methods=['GET'])
+@trends_bp.route("/trends/data", methods=['GET'])
 @jwt_required
 def trends_data_api():
     """Get trends data from backend API"""

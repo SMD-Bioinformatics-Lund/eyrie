@@ -6,6 +6,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, jsonify, r
 from werkzeug.exceptions import HTTPException
 from ...auth import jwt_required, get_current_user
 from ...eyrie import (
+    get_current_user_from_backend,
     get_sample_from_backend, get_negative_controls_from_backend, get_classification_from_backend,
     update_sample_qc, update_sample_comment,
     update_sample_species_flags, serve_analysis_file, get_analysis_path
@@ -227,5 +228,6 @@ def update_species_flags_api(sample_id):
 @bp.route("/analysis-files/<path:file_path>", methods=['GET'])
 @jwt_required
 def serve_data_file_endpoint(file_path):
-    """Serve analysis files from /app/analysis-files directory with authentication"""
+    """Serve analysis files from /app/analysis-files directory once the backend has accepted the login"""
+    get_current_user_from_backend()
     return serve_analysis_file(file_path)

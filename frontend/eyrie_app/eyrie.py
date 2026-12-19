@@ -136,7 +136,6 @@ def get_seqrun_from_backend(headers: CaseInsensitiveDict, seqrun_id: str) -> Opt
     try:
         url = f"{backend_url}/api/seqruns/{seqrun_id}"
         print(f"🌐 DEBUG: Making API call to: {url}")
-        print(f"🔑 DEBUG: Using headers: {dict(headers)}")
         resp = requests.get(url, headers=headers, timeout=10)
         print(f"📡 DEBUG: API response status: {resp.status_code}")
         if resp.status_code == 200:

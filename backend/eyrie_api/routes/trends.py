@@ -5,10 +5,10 @@ import re
 from datetime import datetime, timedelta
 from typing import List, Dict, Any
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..database.utils import get_db_connection
-from ..auth.middleware import get_current_user
+from .auth import get_current_user
 from ..utils.classification import has_analysis, sample_hits
 from ..utils.run_dates import run_date_from_id
 
@@ -39,7 +39,6 @@ SUPPORTED_METRICS = {
 
 @router.get("/data")
 async def get_trends_data(
-    request: Request,
     category: str = Query(..., description="Category to analyse"),
     metric: str = Query(..., description="Metric to track"),
     time_range: str = Query("all", description="Time range in days or 'all'"),
@@ -48,12 +47,12 @@ async def get_trends_data(
     sample_type: str = Query("all", description="Sample type filter from metadata"),
     sample_category: str = Query("all", description="Sample category filter from metadata (production, validation or test)"),
     qc: str = Query("all", description="QC status filter"),
-    read_quality_filtering: str = Query("all", description="Read quality filtering filter")
+    read_quality_filtering: str = Query("all", description="Read quality filtering filter"),
+    current_user: dict = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """Get trends data for visualisation."""
 
     try:
-        current_user = get_current_user(request)
         time_filter = {}
         if time_range != "all":
             days = int(time_range)
