@@ -5,6 +5,14 @@ All notable changes to the Eyrie sample management system will be documented in 
 ## [Unreleased]
 
 ### Added
+
+### Fixed
+
+### Changed
+
+## [0.6.0]
+
+### Added
  - Added the installed emuse version to the run's Spike Settings card, with a warning when it differs from the version the run's settings were kept with (`classification_settings.installed_emuse_version` in `GET /api/seqruns/{seqrun_id}`)
 
 ### Fixed
