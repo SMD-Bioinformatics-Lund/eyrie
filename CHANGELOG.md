@@ -7,12 +7,16 @@ All notable changes to the Eyrie sample management system will be documented in 
 ### Added
 
 ### Fixed
+
+### Changed
+
+## [0.6.1]
+
+### Fixed
  - Fixed `GET /api/sample/{sample_id}`, `GET /api/sample/{sample_id}/negative-controls` and `GET /api/trends/data` not requiring login
  - Fixed `GET /api/system/debug`, which shows part of the MongoDB address, not requiring an admin login
  - Fixed analysis files being served to anyone with a made-up login cookie; the backend now checks the login first
  - Fixed login tokens being written to the frontend log when a sequencing run was opened
-
-### Changed
 
 ## [0.6.0]
 
