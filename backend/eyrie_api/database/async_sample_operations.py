@@ -42,8 +42,10 @@ async def create_sample(sample_data: Dict[str, Any]) -> str:
         if existing:
             raise ValueError(f"Sample with ID '{sample_data['sample_id']}' already exists")
 
-        sample_data['created_date'] = datetime.now()
-        sample_data['updated_date'] = datetime.now()
+        now = datetime.now()
+        sample_data['comments'] = normalised_comments(sample_data.get('comments'), now)
+        sample_data['created_date'] = now
+        sample_data['updated_date'] = now
 
         result = await db.samples.insert_one(sample_data)
         return str(result.inserted_id)

@@ -1,5 +1,6 @@
 """Async MongoDB database connection using PyMongo native async."""
 
+import asyncio
 import logging
 from typing import Optional
 import os
@@ -24,6 +25,7 @@ class AsyncMongoDatabase:
 
     def __init__(self) -> None:
         """Initialize the database container."""
+        self._connect_lock = asyncio.Lock()
         self.client: Optional[AsyncMongoClient] = None
         self.db: Optional[AsyncDatabase] = None
         self.users: Optional[AsyncCollection] = None
@@ -45,7 +47,7 @@ class AsyncMongoDatabase:
             LOG.info(f"PyMongo async client type: {type(AsyncMongoClient)}")
 
             try:
-                self.client = AsyncMongoClient(
+                client = AsyncMongoClient(
                     mongo_uri,
                     serverSelectionTimeoutMS=5000,
                     connectTimeoutMS=5000,
@@ -59,15 +61,16 @@ class AsyncMongoDatabase:
                 LOG.info("PyMongo async client created successfully")
 
                 LOG.info("Testing MongoDB connection with ping...")
-                await self.client.admin.command('ping')
+                await client.admin.command('ping')
                 LOG.info("MongoDB ping successful")
 
-                self.db = self.client.eyrie
+                self.db = client.eyrie
                 self.users = self.db.users
                 self.samples = self.db.samples
                 self.seqruns = self.db.seqruns
                 self.settings = self.db.settings
                 self.run_classification_settings = self.db.run_classification_settings
+                self.client = client
 
                 LOG.info("=== MONGODB CONNECTION SUCCESSFUL ===")
 
@@ -94,7 +97,8 @@ class AsyncMongoDatabase:
 
     async def ensure_connected(self) -> None:
         """Ensure database connection is established."""
-        if self.client is None:
-            await self.connect()
+        async with self._connect_lock:
+            if self.client is None:
+                await self.connect()
 
 db_instance = AsyncMongoDatabase()

@@ -1,5 +1,6 @@
 """Database utility functions for async MongoDB operations."""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
@@ -7,26 +8,32 @@ from .async_db import AsyncMongoDatabase, db_instance
 
 LOG = logging.getLogger(__name__)
 
+_initialisation_lock = asyncio.Lock()
+
 
 async def get_database() -> AsyncMongoDatabase:
     """Get the database instance, ensuring it's connected and initialized."""
     await db_instance.ensure_connected()
 
     if not hasattr(db_instance, '_initialized'):
-        try:
-            await _init_default_user_lazy()
-        except Exception as e:
-            LOG.warning(f"Failed to initialize default user: {e}")
-        try:
-            from .async_sample_operations import migrate_comments
-            migrated = await migrate_comments(db_instance)
-            if migrated:
-                LOG.info(f"Converted the comments of {migrated} samples to a list")
-        except Exception as e:
-            LOG.error(f"Failed to convert sample comments: {e}")
-        db_instance._initialized = True
+        async with _initialisation_lock:
+            if not hasattr(db_instance, '_initialized'):
+                await _initialise(db_instance)
 
     return db_instance
+
+
+async def _initialise(db: AsyncMongoDatabase) -> None:
+    """Create the default user and convert old comments. A failed conversion is retried on the next request."""
+    try:
+        await _init_default_user_lazy()
+    except Exception as e:
+        LOG.warning(f"Failed to initialize default user: {e}")
+    from .async_sample_operations import migrate_comments
+    migrated = await migrate_comments(db)
+    if migrated:
+        LOG.info(f"Converted the comments of {migrated} samples to a list")
+    db._initialized = True
 
 
 @asynccontextmanager
