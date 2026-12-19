@@ -8,6 +8,8 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Added the installed emuse version to the run's Spike Settings card, with a warning when it differs from the version the run's settings were kept with (`classification_settings.installed_emuse_version` in `GET /api/seqruns/{seqrun_id}`)
 
 ### Fixed
+ - Fixed the backend failing until it was restarted when its first requests arrived at the same time or before MongoDB was up, which also left old comments unconverted
+ - Fixed QC and general comments failing on samples created with `POST /api/samples`
  - Fixed setting the category of a sample uploaded without metadata
  - Fixed the run QC overview, read quality and trends failing on samples without metadata, read statistics or abundances
  - Fixed one failing sample stopping Manage Samples from setting QC or category for the rest; the samples it failed for are listed
