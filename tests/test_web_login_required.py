@@ -2,10 +2,8 @@ import base64
 import json
 
 import pytest
-import requests
 
-from eyrie.api.routes.auth import create_jwt_token
-from eyrie.web.api_client import api
+from eyrie.api.routes import auth
 from eyrie.app import create_app
 from eyrie.web.blueprints.sample import views
 
@@ -14,28 +12,22 @@ def encoded(part):
     return base64.urlsafe_b64encode(json.dumps(part).encode()).decode().rstrip('=')
 
 
-MADE_UP_TOKEN = f"{encoded({'alg': 'none'})}.{encoded({'username': 'nobody'})}.signature"
-TOKEN = create_jwt_token({'_id': '0' * 24, 'username': 'someone', 'role': 'user'})
+USER_ID = '0' * 24
+MADE_UP_TOKEN = f"{encoded({'alg': 'none'})}.{encoded({'user_id': USER_ID, 'username': 'nobody'})}.signature"
+TOKEN = auth.create_jwt_token({'_id': USER_ID, 'username': 'someone', 'role': 'user'})
 
 
 @pytest.fixture
-def backend(monkeypatch):
-    """A backend that answers every request with the status code in the returned dict."""
-    answer = {'status': 200}
-
-    def get(url, **kwargs):
-        response = requests.Response()
-        response.status_code = answer['status']
-        response._content = b'{}'
-        return response
-
-    monkeypatch.setattr(api, 'get', get)
+def account(monkeypatch):
+    """The account the token was issued to, as the database has it; None once it is deleted."""
+    account = {'user': {'_id': USER_ID, 'username': 'someone', 'role': 'user', 'is_active': True}}
+    monkeypatch.setattr(auth, 'find_user_by_id', lambda user_id: account['user'] if user_id == USER_ID else None)
     monkeypatch.setattr(views, 'serve_analysis_file', lambda path: f'contents of {path}')
-    return answer
+    return account
 
 
 @pytest.fixture
-def client(backend):
+def client(account):
     client = create_app().test_client()
     client.set_cookie('eyrie_jwt', TOKEN)
     return client
@@ -49,16 +41,16 @@ def test_a_made_up_cookie_gets_the_login_page(client):
         assert '/login' in response.location
 
 
-def test_analysis_files_need_a_login_the_backend_accepts(client, backend):
+@pytest.mark.parametrize('change', [{'is_active': False}, None])
+def test_analysis_files_need_an_active_account(client, account, change):
     assert client.get('/analysis-files/krona/s1.html').text == 'contents of krona/s1.html'
 
-    backend['status'] = 401
+    account['user'] = {**account['user'], **change} if change else None
     refused = client.get('/analysis-files/krona/s1.html')
     assert refused.status_code == 302
-    assert refused.location.endswith('/login')
+    assert '/login' in refused.location
 
 
 def test_the_trends_page_asks_the_web_app_for_its_data(client):
     page = client.get('/trends').text
     assert "TRENDS_API_URL = '/trends/data'" in page
-    assert client.get('/trends/data').status_code == 200

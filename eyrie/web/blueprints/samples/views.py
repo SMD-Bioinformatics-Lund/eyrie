@@ -1,13 +1,12 @@
 from urllib.parse import urlencode
 
-import requests
 from flask import Blueprint, Response, abort, redirect, render_template, request, url_for
 from werkzeug.exceptions import HTTPException
 from ...auth import get_current_user, jwt_required
 from ...utils.links import local_path
 from ...utils.sample_filters import CATEGORIES, QC_STATUSES, filter_options, filter_samples
 from ...utils.template_filters import comments_filter, current_flags_filter, flag_reviewers_filter, qc_reviewer_filter
-from ...eyrie import get_samples_from_backend, update_sample_qc, update_sample_category
+from ...data import ApiError, get_samples, update_sample_qc, update_sample_category
 
 bp = Blueprint('samples', __name__, url_prefix='', template_folder='templates')
 
@@ -18,7 +17,7 @@ FLAG_EXPORTS = (('flagged_top_hits', 'top_hit', 'top_hits'), ('flagged_contamina
 
 def render_samples_page():
     try:
-        samples = get_samples_from_backend(view='table')
+        samples = get_samples(view='table')
         return render_template('samples.html', samples=filter_samples(samples, request.args),
                                filter_options=filter_options(samples))
     except HTTPException:
@@ -61,7 +60,7 @@ def update_each(sample_ids, update, done):
     for sample_id in sample_ids:
         try:
             update(sample_id)
-        except requests.RequestException:
+        except ApiError:
             failed.append(sample_id)
     message = f'{done} for {sample_count(len(sample_ids) - len(failed))}'
     if failed:
@@ -105,7 +104,7 @@ def export_samples():
     selected = set(selected_sample_ids())
     if not selected:
         return back_to_table('No samples selected')
-    samples = [s for s in get_samples_from_backend(view='table') if s.get('sample_id') in selected]
+    samples = [s for s in get_samples(view='table') if s.get('sample_id') in selected]
     rows = [EXPORT_COLUMNS] + [row for sample in samples for row in export_rows(sample, id_field)]
     tsv = ''.join('\t'.join(tsv_value(value) for value in row) + '\n' for row in rows)
     return Response(tsv, mimetype='text/tab-separated-values',

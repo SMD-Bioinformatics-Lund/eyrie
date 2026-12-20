@@ -8,24 +8,30 @@
 
     <!-- Main Content -->
     {% from 'macros/classification.html' import classification_content with context %}
-    {{ classification_content(sample_id, sample, negative_controls, analysis_base_path) }}
+    {% if sample %}
+        {{ classification_content(sample_id, sample, negative_controls, analysis_base_path) }}
+    {% else %}
+        <div class="container-fluid mt-3">
+            <div class="alert alert-danger">Sample {{ sample_id }} could not be loaded.</div>
+        </div>
+    {% endif %}
 
     <!-- Scripts -->
 {% endblock %}
 
 {% block dom_ready %}
+{% if sample %}
 // Classification page specific initialization
 const SAMPLE_ID = '{{ sample_id }}';
 // Set current sample for interactive features
-{% if sample %}
 currentSample = {{ sample | tojson }};
-{% endif %}
 initializeClassificationView(SAMPLE_ID);
 
 // Export CSV functionality
 document.getElementById('exportCsvBtn').addEventListener('click', function() {
     exportContaminationData();
 });
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}

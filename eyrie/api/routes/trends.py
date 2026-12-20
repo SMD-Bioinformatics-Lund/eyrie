@@ -51,11 +51,8 @@ class TrendsQuery(BaseModel):
     read_quality_filtering: str = "all"
 
 
-@bp.get("/data")
-@login_required
-def get_trends_data(current_user: dict) -> Dict[str, Any]:
+def trends(params: TrendsQuery):
     """Get trends data for visualisation."""
-    params = query(TrendsQuery)
     category, metric, time_range = params.category, params.metric, params.time_range
     group_by, classification, sample_type = params.group_by, params.classification, params.sample_type
     sample_category, qc, read_quality_filtering = params.sample_category, params.qc, params.read_quality_filtering
@@ -64,7 +61,7 @@ def get_trends_data(current_user: dict) -> Dict[str, Any]:
         time_filter = {}
         if time_range != "all":
             days = int(time_range)
-            start_date = datetime.now(datetime.timezone.utc) - timedelta(days=days)
+            start_date = datetime.now() - timedelta(days=days)
             time_filter = {"created_date": {"$gte": start_date}}
 
         classification_filter = {}
@@ -132,10 +129,17 @@ def get_trends_data(current_user: dict) -> Dict[str, Any]:
             }
         }
 
-    except ValueError as e:
+    except (ValueError, OverflowError) as e:
         raise HTTPException(status_code=400, detail=f"Invalid parameter: {str(e)}")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+
+@bp.get("/data")
+@login_required
+def get_trends_data(current_user: dict) -> Dict[str, Any]:
+    params = query(TrendsQuery)
+    return trends(params)
 
 
 def process_trends_data(samples: List[Dict], category: str, metric: str, read_quality_filtering: str = "all") -> List[Dict[str, Any]]:

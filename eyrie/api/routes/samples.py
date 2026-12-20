@@ -20,12 +20,8 @@ class SamplesQuery(BaseModel):
     sequencing_run_id: Optional[str] = None
     view: Optional[str] = None
 
-@bp.get("")
-@login_required
-def get_samples(current_user: dict):
+def samples(sequencing_run_id: Optional[str] = None, view: Optional[str] = None):
     """All samples, or those of one run; view=table returns only the fields used by the samples table"""
-    params = query(SamplesQuery)
-    sequencing_run_id, view = params.sequencing_run_id, params.view
     try:
         samples = get_all_samples(sequencing_run_id, table_fields=view == 'table')
         run_settings = get_run_settings(sample.get('sequencing_run_id') for sample in samples)
@@ -35,6 +31,14 @@ def get_samples(current_user: dict):
         return json.loads(JSONEncoder().encode(samples))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@bp.get("")
+@login_required
+def get_samples(current_user: dict):
+    params = query(SamplesQuery)
+    return samples(params.sequencing_run_id, params.view)
+
 
 @bp.post("")
 @uploader_required
