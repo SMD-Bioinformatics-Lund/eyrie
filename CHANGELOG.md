@@ -5,10 +5,13 @@ All notable changes to the Eyrie sample management system will be documented in 
 ## [Unreleased]
 
 ### Added
+ - Tests for every page, run with the Flask test client against a throwaway MongoDB given by `EYRIE_TEST_MONGO_URI`
 
 ### Fixed
  - Fixed a request with a non-finite number (`NaN`) failing with a 500 instead of a 422
  - Fixed pages accepting a login cookie without checking its signature
+ - Fixed the classification page of a sample that doesn't exist giving a 500
+ - Fixed trends of the last days (`time_range` other than `all`) failing with a 500
 
 ### Changed
  - Eyrie runs as one Flask app in one container and image, `clinicalgenomicslund/eyrie`, instead of `eyrie-backend` (FastAPI) and `eyrie-frontend`. The API keeps its paths, methods, status codes and JSON under `/api` (and `EXTERNAL_BASE_PATH/api`), so eyrie-popup and other clients need no changes. Apache needs a single `ProxyPass /eyrie`. The old images are no longer updated
@@ -16,6 +19,8 @@ All notable changes to the Eyrie sample management system will be documented in 
  - The image runs gunicorn with 2 worker processes of 8 threads; set `WEB_CONCURRENCY` to change the number of workers
  - Removed environment variables: `INTERNAL_BACKEND_URL`, `EXTERNAL_API_URL`, `BACKEND_BASE_PATH`, `BACKEND_HOST_PORT`, `FRONTEND_HOST_PORT` (replaced by `EYRIE_HOST_PORT`), `FRONTEND_VERSION` and `BACKEND_VERSION`
  - Removed the automatic API documentation at `/docs`, the web app's unused `/api/...` routes that passed requests on to the backend, and `run-dev.py`
+ - Pages read and change data with the same functions as the API, instead of calling it over HTTP. They check that the account is still active on every page, as the API does, and show the reason when saving a user or a setting fails
+ - Removed `requests` as a dependency, and `run-local.py` and `requirements-local.txt`, an old in-memory server unrelated to Eyrie as it is now
  - The database layer uses PyMongo's synchronous client instead of the async one, and its modules lose their `async_` prefix
  - MongoDB refuses a second sample, sequencing run or user with the same ID, with unique indexes created at the first request, and species flags changed by several people at once are all kept
 

@@ -82,26 +82,35 @@ def get_current_user() -> dict:
     return user_from_token(request_token())
 
 
-def _requires(*roles: str, detail: str = ''):
+ADMIN = (('admin',), "Admin privileges required")
+UPLOADER = (('admin', 'uploader'), "Insufficient permissions. Admin or uploader role required.")
+
+
+def require(current_user: dict, role) -> None:
+    """A 403 unless the user has one of the roles in role, ADMIN or UPLOADER"""
+    roles, detail = role
+    if current_user['role'] not in roles:
+        raise HTTPException(status_code=403, detail=detail)
+
+
+def _requires(role=None):
     def decorator(route):
         @wraps(route)
         def wrapper(*args, **kwargs):
             current_user = get_current_user()
-            if roles and current_user['role'] not in roles:
-                raise HTTPException(status_code=403, detail=detail)
+            if role:
+                require(current_user, role)
             return route(*args, current_user=current_user, **kwargs)
         return wrapper
     return decorator
 
 
 login_required = _requires()
-uploader_required = _requires('admin', 'uploader', detail="Insufficient permissions. Admin or uploader role required.")
-admin_required = _requires('admin', detail="Admin privileges required")
+uploader_required = _requires(UPLOADER)
+admin_required = _requires(ADMIN)
 
-@bp.post("/login")
-def login():
+def log_in(login_data: LoginRequest):
     """Authenticate user and return JWT token"""
-    login_data = body(LoginRequest)
     user = find_user({'username': login_data.username})
 
     if not user:
@@ -134,9 +143,14 @@ def login():
         }
     }
 
-@bp.get("/current-user")
-@login_required
-def get_user_profile(current_user: dict):
+
+@bp.post("/login")
+def login():
+    login_data = body(LoginRequest)
+    return log_in(login_data)
+
+
+def profile(current_user: dict):
     """Get current user profile"""
     return {
         "username": current_user['username'],
@@ -145,6 +159,13 @@ def get_user_profile(current_user: dict):
         "created_date": current_user.get('created_date'),
         "is_active": current_user.get('is_active', True)
     }
+
+
+@bp.get("/current-user")
+@login_required
+def get_user_profile(current_user: dict):
+    return profile(current_user)
+
 
 @bp.post("/create-uploader")
 @admin_required

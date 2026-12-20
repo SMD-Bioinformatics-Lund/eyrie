@@ -1,15 +1,11 @@
 from urllib.parse import urlencode
 
-import requests
-
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from werkzeug.exceptions import HTTPException
 from ...auth import jwt_required, get_current_user
-from ...eyrie import (
-    get_current_user_from_backend,
-    get_sample_from_backend, get_negative_controls_from_backend, get_classification_from_backend,
-    update_sample_qc, update_sample_comment,
-    update_sample_species_flags, serve_analysis_file, get_analysis_path
+from ...data import (
+    ApiError, get_sample, get_negative_controls, get_classification, update_sample_qc, update_sample_comment,
+    mark_sample_species, serve_analysis_file, get_analysis_path
 )
 from ...utils.links import local_path
 
@@ -27,7 +23,7 @@ def sample_overview(sample_id):
         return_to = local_path(request.args.get('return_to'))
 
         # Get sample data for server-side rendering
-        sample = get_sample_from_backend(sample_id)
+        sample = get_sample(sample_id)
         analysis_base_path = get_analysis_path(sample)
         return render_template('sample_overview.html', sample_id=sample_id, sample=sample, current_user=get_current_user(), analysis_base_path=analysis_base_path, return_to=return_to)
     except HTTPException:
@@ -49,18 +45,18 @@ def sample_classification(sample_id):
         return_to = local_path(request.args.get('return_to'))
 
         # Get sample data for server-side rendering
-        sample = get_sample_from_backend(sample_id)
+        sample = get_sample(sample_id)
         analysis_base_path = get_analysis_path(sample)
 
         # Get negative controls from the same sequencing run
         negative_controls = []
         try:
-            negative_controls = get_negative_controls_from_backend(sample_id)
+            negative_controls = get_negative_controls(sample_id)
         except Exception as neg_error:
             print(f"Warning: Could not load negative controls: {neg_error}")
 
         try:
-            classification = get_classification_from_backend(sample_id)
+            classification = get_classification(sample_id)
             if sample.get('taxonomic_data'):
                 sample['taxonomic_data']['hits'] = classification['hits']
             sample['spike'] = classification['spike']
@@ -93,15 +89,11 @@ def flag_species(sample_id):
         abort(400)
     species = set(request.form.getlist('species'))
     if species:
-        sample = get_sample_from_backend(sample_id)
-        top_hits = [s for s in sample.get('flagged_top_hits') or [] if s not in species]
-        contaminants = [s for s in sample.get('flagged_contaminants') or [] if s not in species]
-        if action == 'top_hit':
-            top_hits += sorted(species)
-        elif action == 'contaminant':
-            contaminants += sorted(species)
-        update_sample_species_flags(sample_id, {'flagged_top_hits': top_hits, 'flagged_contaminants': contaminants})
         message = FLAG_ACTIONS[action].format(f"{len(species)} species")
+        try:
+            mark_sample_species(sample_id, species, None if action == 'clear' else action)
+        except ApiError as error:
+            message = f'Failed to change the flags: {error.detail}'
     else:
         message = 'No species selected'
     back = url_for('sample.sample_classification', sample_id=sample_id)
@@ -127,8 +119,8 @@ def set_qc(sample_id):
         try:
             update_sample_qc(sample_id, {'qc': status, 'comment': comment})
             flash(f'QC set to {status}', 'success')
-        except requests.RequestException as error:
-            flash(f'Failed to set QC: {error}', 'error')
+        except ApiError as error:
+            flash(f'Failed to set QC: {error.detail}', 'error')
     return back_to_overview(sample_id)
 
 
@@ -144,8 +136,8 @@ def add_comment(sample_id):
         try:
             update_sample_comment(sample_id, {'type': kind, 'comment': comment})
             flash(f'{COMMENT_TYPES[kind]} added', 'success')
-        except requests.RequestException as error:
-            flash(f'Failed to add the comment: {error}', 'error')
+        except ApiError as error:
+            flash(f'Failed to add the comment: {error.detail}', 'error')
     else:
         flash('Write a comment first', 'error')
     return back_to_overview(sample_id)
@@ -159,7 +151,7 @@ def sample_nanoplot(sample_id):
         return_to = local_path(request.args.get('return_to'))
 
         # Get sample data for server-side rendering
-        sample = get_sample_from_backend(sample_id)
+        sample = get_sample(sample_id)
         analysis_base_path = get_analysis_path(sample)
         return render_template('sample_nanoplot.html', sample_id=sample_id, sample=sample, current_user=get_current_user(), analysis_base_path=analysis_base_path, return_to=return_to)
     except HTTPException:
@@ -174,6 +166,5 @@ def sample_nanoplot(sample_id):
 @bp.route("/analysis-files/<path:file_path>", methods=['GET'])
 @jwt_required
 def serve_data_file_endpoint(file_path):
-    """Serve analysis files from /app/analysis-files directory once the backend has accepted the login"""
-    get_current_user_from_backend()
+    """Serve analysis files from /app/analysis-files directory"""
     return serve_analysis_file(file_path)

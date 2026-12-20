@@ -48,11 +48,19 @@ def body(model: Type[Model]) -> Model:
         raise HTTPException(422, [{'type': 'missing', 'loc': ['body'], 'msg': 'Field required', 'input': None}])
     try:
         parsed = json.loads(data)
-    except json.JSONDecodeError as e:
-        raise HTTPException(422, [{'type': 'json_invalid', 'loc': ['body', e.pos], 'msg': 'JSON decode error',
-                                   'input': {}, 'ctx': {'error': e.msg}}])
+    except (ValueError, RecursionError) as e:
+        raise HTTPException(422, [{'type': 'json_invalid', 'loc': ['body', getattr(e, 'pos', 0)], 'msg': 'JSON decode error',
+                                   'input': {}, 'ctx': {'error': getattr(e, 'msg', str(e))}}])
     try:
         return model.model_validate(parsed, from_attributes=True)
+    except ValidationError as e:
+        raise HTTPException(422, _errors(e, 'body'))
+
+
+def validated(model: Type[Model], data: Any) -> Model:
+    """data validated with model, or a 422 listing what is wrong, as body() gives for a request body."""
+    try:
+        return model.model_validate(data)
     except ValidationError as e:
         raise HTTPException(422, _errors(e, 'body'))
 

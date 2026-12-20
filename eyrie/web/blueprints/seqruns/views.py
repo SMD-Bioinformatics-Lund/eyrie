@@ -1,18 +1,13 @@
-import json
-import requests
-from ...api_client import INTERNAL_API_URL, api
 from flask import Blueprint, render_template, url_for, redirect, request, flash
 from werkzeug.exceptions import HTTPException
-from ...auth import jwt_required, admin_required, get_jwt_from_cookie
+from ...auth import jwt_required, admin_required
 import urllib.parse
 from collections import defaultdict
 from ...utils.sample_filters import filter_options, filter_samples, filter_seqruns, seqrun_filter_options
-from ...eyrie import (
-    get_samples_from_backend, serve_analysis_file, get_seqrun_from_backend, get_analysis_path,
-    get_contamination_analysis_from_backend, get_qc_overview_from_backend,
-    get_read_quality_from_backend, get_taxonomic_diversity_from_backend,
-    get_positive_control_validation_from_backend,
-    get_seqruns_from_backend
+from ...data import (
+    ApiError, apply_current_settings, flag_contamination as flag_species_in_run, get_samples, serve_analysis_file,
+    get_seqrun, get_analysis_path, get_contamination_analysis, get_qc_overview, get_read_quality,
+    get_taxonomic_diversity, get_positive_control_validation, get_seqruns
 )
 
 bp = Blueprint('seqruns', __name__, template_folder='templates')
@@ -324,9 +319,9 @@ def generate_contamination_plot_config(contamination_data):
 
 
 def get_contamination_data_for_seqrun(seqrun_id):
-    """Get contamination analysis data for a sequencing run via API."""
+    """Get contamination analysis data for a sequencing run"""
     try:
-        return get_contamination_analysis_from_backend(seqrun_id)
+        return get_contamination_analysis(seqrun_id)
     except Exception as e:
         print(f"Error getting contamination data: {e}")
         return {'message': f'Error analyzing contamination: {str(e)}', 'contaminating_species': []}
@@ -337,8 +332,7 @@ def get_contamination_data_for_seqrun(seqrun_id):
 def seqruns_page():
     """Display list of sequencing runs"""
     try:
-        # Fetch seqruns directly from backend API (includes exp_start_time)
-        seqruns = get_seqruns_from_backend()
+        seqruns = get_seqruns()
         return render_template('seqruns.html', seqruns=filter_seqruns(seqruns, request.args),
                                filter_options=seqrun_filter_options(seqruns))
     except HTTPException:
@@ -359,7 +353,7 @@ def seqrun_samples(seqrun_id):
         decoded_seqrun_id = urllib.parse.unquote(seqrun_id)
 
         # Get all samples and filter for this sequencing run
-        all_samples = get_samples_from_backend(view='table')
+        all_samples = get_samples(view='table')
 
         # Try both original and decoded IDs
         seqrun = get_seqrun_by_id(all_samples, seqrun_id)
@@ -421,22 +415,22 @@ def seqrun_information(seqrun_id):
         # URL decode the seqrun_id in case there are encoded characters
         decoded_seqrun_id = urllib.parse.unquote(seqrun_id)
 
-        # First try to get seqrun data directly from backend API
+        # First try the run as stored, with its run report
         try:
-            seqrun = get_seqrun_from_backend(decoded_seqrun_id)
+            seqrun = get_seqrun(decoded_seqrun_id)
             if seqrun:
-                print(f"✅ Successfully got seqrun data from backend API")
+                print(f"✅ Found sequencing run {decoded_seqrun_id}")
                 analysis_base_path = get_analysis_path(seqrun)
 
                 return render_template('seqrun_information.html', 
                                      seqrun=seqrun, 
                                      analysis_base_path=analysis_base_path)
         except Exception as api_error:
-            print(f"⚠️ Backend API call failed: {api_error}")
+            print(f"⚠️ Could not load sequencing run: {api_error}")
 
         # Fallback: Build seqrun data from samples (like seqrun_samples does)
         print(f"🔄 Falling back to samples-based seqrun discovery for: {decoded_seqrun_id}")
-        all_samples = get_samples_from_backend()
+        all_samples = get_samples()
 
         # Try both original and decoded IDs
         seqrun = get_seqrun_by_id(all_samples, seqrun_id)
@@ -469,22 +463,13 @@ def seqrun_information(seqrun_id):
 @admin_required
 def apply_spike_settings(seqrun_id):
     """Classify the run with the current spike settings instead of the ones it kept"""
-    backend_url = INTERNAL_API_URL
     try:
-        response = api.post(
-            f"{backend_url}/api/seqruns/{urllib.parse.quote(seqrun_id, safe='')}/classification-settings/apply",
-            headers={'Authorization': f'Bearer {get_jwt_from_cookie()}'},
-            timeout=30
-        )
-        status = response.status_code
-    except requests.RequestException:
-        status = 'no response'
-    if status == 200:
-        resets = response.json().get('comparison_qc_resets') or []
+        resets = apply_current_settings(seqrun_id).get('comparison_qc_resets') or []
+    except ApiError as error:
+        flash(f'Failed to apply the current spike settings: {error.detail}', 'error')
+    else:
         reset_note = f" QC was reset on {len(resets)} sample{'' if len(resets) == 1 else 's'} whose negative control comparison changed: {', '.join(resets)}." if resets else ''
         flash(f'Applied the current spike settings to this run.{reset_note}', 'success')
-    else:
-        flash(f'Failed to apply the current spike settings (status: {status})', 'error')
     return redirect(url_for('seqruns.seqrun_information', seqrun_id=seqrun_id, _anchor='spike-settings'))
 
 
@@ -498,11 +483,11 @@ def seqrun_pipeline_file(seqrun_id, file_type):
 
         # Get seqrun data to determine file paths
         try:
-            seqrun = get_seqrun_from_backend(decoded_seqrun_id)
+            seqrun = get_seqrun(decoded_seqrun_id)
         except Exception as api_error:
             # Fallback: Build seqrun data from samples
-            print(f"⚠️ Backend API call failed, using samples fallback: {api_error}")
-            all_samples = get_samples_from_backend()
+            print(f"⚠️ Could not load sequencing run, using its samples instead: {api_error}")
+            all_samples = get_samples()
             seqrun = get_seqrun_by_id(all_samples, decoded_seqrun_id)
             if not seqrun:
                 seqrun = get_seqrun_by_id(all_samples, seqrun_id)
@@ -553,17 +538,17 @@ def seqrun_quality_control(seqrun_id):
         # URL decode the seqrun_id in case there are encoded characters
         decoded_seqrun_id = urllib.parse.unquote(seqrun_id)
 
-        # First try to get seqrun data directly from backend API
+        # First try the run as stored, with its run report
         try:
-            seqrun = get_seqrun_from_backend(decoded_seqrun_id)
+            seqrun = get_seqrun(decoded_seqrun_id)
             if seqrun:
-                print(f"✅ Successfully got seqrun data from backend API")
+                print(f"✅ Found sequencing run {decoded_seqrun_id}")
 
                 # Get all QC analyses data
-                qc_overview_data = get_qc_overview_from_backend(decoded_seqrun_id)
-                read_quality_data = get_read_quality_from_backend(decoded_seqrun_id)
-                taxonomic_diversity_data = get_taxonomic_diversity_from_backend(decoded_seqrun_id)
-                positive_control_data = get_positive_control_validation_from_backend(decoded_seqrun_id)
+                qc_overview_data = get_qc_overview(decoded_seqrun_id)
+                read_quality_data = get_read_quality(decoded_seqrun_id)
+                taxonomic_diversity_data = get_taxonomic_diversity(decoded_seqrun_id)
+                positive_control_data = get_positive_control_validation(decoded_seqrun_id)
                 contamination_data = get_contamination_data_for_seqrun(decoded_seqrun_id)
 
                 # Generate plot configurations
@@ -580,11 +565,11 @@ def seqrun_quality_control(seqrun_id):
                                      read_quality_plot_config=read_quality_plot_config,
                                      contamination_plot_config=contamination_plot_config)
         except Exception as api_error:
-            print(f"⚠️ Backend API call failed: {api_error}")
+            print(f"⚠️ Could not load sequencing run: {api_error}")
 
         # Fallback: Build seqrun data from samples (like seqrun_samples does)
         print(f"🔄 Falling back to samples-based seqrun discovery for: {decoded_seqrun_id}")
-        all_samples = get_samples_from_backend()
+        all_samples = get_samples()
 
         # Try both original and decoded IDs
         seqrun = get_seqrun_by_id(all_samples, seqrun_id)
@@ -593,10 +578,10 @@ def seqrun_quality_control(seqrun_id):
 
         if seqrun:
             # Get all QC analyses data (fallback)
-            qc_overview_data = get_qc_overview_from_backend(decoded_seqrun_id)
-            read_quality_data = get_read_quality_from_backend(decoded_seqrun_id)
-            taxonomic_diversity_data = get_taxonomic_diversity_from_backend(decoded_seqrun_id)
-            positive_control_data = get_positive_control_validation_from_backend(decoded_seqrun_id)
+            qc_overview_data = get_qc_overview(decoded_seqrun_id)
+            read_quality_data = get_read_quality(decoded_seqrun_id)
+            taxonomic_diversity_data = get_taxonomic_diversity(decoded_seqrun_id)
+            positive_control_data = get_positive_control_validation(decoded_seqrun_id)
             contamination_data = get_contamination_data_for_seqrun(decoded_seqrun_id)
 
             # Generate plot configurations
@@ -641,36 +626,11 @@ def flag_contamination(seqrun_id):
         # URL decode the seqrun_id
         decoded_seqrun_id = urllib.parse.unquote(seqrun_id)
 
-        # Call backend API to flag the contamination
         try:
-
-            # Get backend URL (similar to other API calls)
-            backend_url = INTERNAL_API_URL
-
-            # Get JWT token from cookie
-            session_token = get_jwt_from_cookie()
-            if not session_token:
-                flash('Authentication required', 'error')
-                return redirect(url_for('seqruns.seqrun_quality_control', seqrun_id=seqrun_id))
-
-            # Make API call to flag contamination
-            headers = {
-                'Authorization': f'Bearer {session_token}'
-            }
-
-            params = {'species_name': species_name}
-
-            url = f"{backend_url}/api/seqruns/{decoded_seqrun_id}/flag-contamination"
-            response = api.get(url, headers=headers, params=params, timeout=10)
-
-            if response.status_code == 200:
-                result = response.json()
-                flash(f"Successfully flagged '{species_name}' as contamination in {result.get('flagged_samples', 0)} sample(s)", 'success')
-            else:
-                flash(f"Failed to flag contamination: {response.status_code}", 'error')
-
-        except Exception as api_error:
-            flash(f"Error flagging contamination: {str(api_error)}", 'error')
+            result = flag_species_in_run(decoded_seqrun_id, species_name)
+            flash(f"Successfully flagged '{species_name}' as contamination in {result.get('flagged_samples', 0)} sample(s)", 'success')
+        except ApiError as error:
+            flash(f"Failed to flag contamination: {error.detail}", 'error')
 
         return redirect(url_for('seqruns.seqrun_quality_control', seqrun_id=seqrun_id))
 
