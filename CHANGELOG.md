@@ -7,9 +7,16 @@ All notable changes to the Eyrie sample management system will be documented in 
 ### Added
 
 ### Fixed
+ - Fixed a request with a non-finite number (`NaN`) failing with a 500 instead of a 422
+ - Fixed pages accepting a login cookie without checking its signature
 
 ### Changed
- - The backend uses PyMongo's synchronous client instead of the async one, and its routes are plain functions that FastAPI runs in its thread pool. The database modules lose their `async_` prefix
+ - Eyrie runs as one Flask app in one container and image, `clinicalgenomicslund/eyrie`, instead of `eyrie-backend` (FastAPI) and `eyrie-frontend`. The API keeps its paths, methods, status codes and JSON under `/api` (and `EXTERNAL_BASE_PATH/api`), so eyrie-popup and other clients need no changes. Apache needs a single `ProxyPass /eyrie`. The old images are no longer updated
+ - The API accepts the pages' login cookie as well as `Authorization: Bearer`, so the pages' JavaScript calls it on the same site
+ - The image runs gunicorn with 2 worker processes of 8 threads; set `WEB_CONCURRENCY` to change the number of workers
+ - Removed environment variables: `INTERNAL_BACKEND_URL`, `EXTERNAL_API_URL`, `BACKEND_BASE_PATH`, `BACKEND_HOST_PORT`, `FRONTEND_HOST_PORT` (replaced by `EYRIE_HOST_PORT`), `FRONTEND_VERSION` and `BACKEND_VERSION`
+ - Removed the automatic API documentation at `/docs`, the web app's unused `/api/...` routes that passed requests on to the backend, and `run-dev.py`
+ - The database layer uses PyMongo's synchronous client instead of the async one, and its modules lose their `async_` prefix
  - MongoDB refuses a second sample, sequencing run or user with the same ID, with unique indexes created at the first request, and species flags changed by several people at once are all kept
 
 ## [0.6.3]

@@ -1,6 +1,6 @@
 # Eyrie
 
-A modern web-based application for managing 16S and ITS sequencing classification sample results. Built with FastAPI backend, Flask frontend, and MongoDB database.
+A modern web-based application for managing 16S and ITS sequencing classification sample results. Built with Flask and MongoDB.
 
 ## Quick Start
 
@@ -20,7 +20,7 @@ docker-compose -f docker-compose.dev.yml --env-file environment.dev up -d --buil
 ### 2. Access the Application
 
 - **Web Interface**: http://localhost:3000
-- **Backend API**: http://localhost:8000/api
+- **API**: http://localhost:3000/api
 - **Login**: Username `admin` / Password `admin`
 
 ### 3. Upload Sample Data
@@ -34,10 +34,10 @@ pip install -e .
 cd ../..
 
 # Upload sample data
-popup upload --sample data/test/barcode01_config.yaml --api http://localhost:8000/api --username admin --password admin
+popup upload --sample data/test/barcode01_config.yaml --api http://localhost:3000/api --username admin --password admin
 
 # Upload sequencing run data
-popup upload --sequencing-run-metadata report.md --sequencing-run-id RUN123 --api http://localhost:8000/api --username admin --password admin
+popup upload --sequencing-run-metadata report.md --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
 ```
 
 **For detailed eyrie-popup usage, configuration, and examples**, see [tools/eyrie-popup/README.md](tools/eyrie-popup/README.md)
@@ -77,12 +77,21 @@ Include /path/to/eyrie/apache-proxy.conf
 docker-compose -f docker-compose.yml --env-file environment.prod up -d
 ```
 
-Application will be available at `/eyrie` on your domain.
+Application will be available at `/eyrie` on your domain, with the API at `/eyrie/api`. The API also answers at `/api` on the container's own port, for eyrie-popup running on the same server.
+
+### Moving from eyrie-backend and eyrie-frontend
+
+Up to 0.6, Eyrie ran as two containers, `eyrie-backend` and `eyrie-frontend`, on two ports. It now runs as one container, `eyrie`, on one port:
+
+1. Back up MongoDB. The database and its documents don't change.
+2. Update `docker-compose.yml` and your environment file from this repository. `EYRIE_HOST_PORT` replaces `FRONTEND_HOST_PORT` and `BACKEND_HOST_PORT`, and `INTERNAL_BACKEND_URL`, `EXTERNAL_API_URL`, `BACKEND_BASE_PATH`, `FRONTEND_VERSION` and `BACKEND_VERSION` are no longer used. Keep your `SECRET_KEY`, `JWT_SECRET` and `EXTERNAL_BASE_PATH`.
+3. Replace the two `ProxyPass` rules in Apache with the one in `apache-proxy.conf`.
+4. Point eyrie-popup and other API clients that used the backend's port at the new port (`--api http://host:5810/api`), or at `https://your-domain/eyrie/api`.
+5. `docker-compose --env-file environment.prod down --remove-orphans`, then `docker-compose --env-file environment.prod up -d`. Without `--remove-orphans` the old containers keep running and hold the port.
 
 ## Architecture
 
-- **Frontend** (Flask): Web interface with server-side rendering
-- **Backend** (FastAPI): REST API for data operations
+- **Eyrie** (Flask): one app with the web interface (server-side rendering) and the JSON API under `/api`, on gunicorn
 - **Database** (MongoDB): Sample data and user management
 - **Upload Tool** (eyrie-popup): CLI tool for data processing and upload
 
@@ -115,18 +124,18 @@ See [tools/eyrie-popup/README.md](tools/eyrie-popup/README.md) for detailed docu
 
 ```
 eyrie/
-├── backend/                     # FastAPI backend
-│   ├── eyrie_api/
-│   │   ├── auth/               # Authentication middleware
+├── eyrie/                      # The application
+│   ├── api/                    # JSON API (Flask blueprint under /api)
 │   │   ├── database/           # Database operations
-│   │   ├── models/             # Pydantic data models
-│   │   ├── routes/             # API endpoints
-│   │   └── main.py             # FastAPI application
-├── frontend/                   # Flask frontend
-│   ├── eyrie_app/
+│   │   ├── models/             # Pydantic request models
+│   │   └── routes/             # API endpoints
+│   ├── web/                    # Pages
 │   │   ├── blueprints/         # Page components
-│   │   ├── shared/             # Templates and assets
-│   │   └── app.py              # Flask application
+│   │   └── shared/             # Shared assets
+│   ├── app.py                  # Creates the Flask app from both
+│   └── wsgi.py                 # gunicorn entry point
+├── tests/                      # Tests
+├── Dockerfile                  # The eyrie image
 ├── tools/                      # Processing tools
 │   └── eyrie-popup/            # Sample upload CLI tool
 ├── docker-compose.yml          # Production deployment
@@ -139,20 +148,23 @@ eyrie/
 ## API Documentation
 
 ### Authentication Endpoints
-- `POST /api/auth/login` - User login
-- `POST /api/auth/logout` - User logout
+- `POST /api/auth/login` - User login, returning a token for `Authorization: Bearer`
 - `GET /api/auth/current-user` - Get current user info
+
+The API accepts the token as `Authorization: Bearer <token>`, or the pages' login cookie.
 
 ### Sample Endpoints (Authentication required)
 - `GET /api/samples` - List all samples
-- `GET /api/samples/{sample_id}` - Get sample details
+- `GET /api/sample/{sample_id}` - Get sample details
 - `GET /api/sample/{sample_id}/negative-controls` - Get negative control samples
+- `GET /api/sample/{sample_id}/classification` - Get the sample's hits flagged against negative controls and spike species
 - `POST /api/samples` - Create new sample (admin/uploader only)
-- `PUT /api/samples/{sample_id}` - Create or update sample (admin/uploader only)
-- `PATCH /api/samples/{sample_id}` - Update a sample's name, LIMS ID, classification, pipeline software or metadata (admin/uploader only)
-- `PUT /api/samples/{sample_id}/qc` - Update QC status
-- `PUT /api/samples/{sample_id}/comment` - Update comments
-- `PUT /api/samples/{sample_id}/species-flags` - Update species flags
+- `PUT /api/sample/{sample_id}` - Create or update sample (admin/uploader only)
+- `PATCH /api/sample/{sample_id}` - Update a sample's name, LIMS ID, classification, pipeline software or metadata (admin/uploader only)
+- `PUT /api/sample/{sample_id}/qc` - Update QC status
+- `PUT /api/sample/{sample_id}/category` - Update category (admin only)
+- `PUT /api/sample/{sample_id}/comment` - Add a comment
+- `PUT /api/sample/{sample_id}/species-flags` - Update species flags
 
 ### Seqrun Endpoints (Authentication required)
 - `GET /api/seqruns` - List all sequencing runs with statistics
@@ -169,7 +181,7 @@ eyrie/
 - `DELETE /api/admin/users/{user_id}` - Delete user
 
 ### Health Check
-- `GET /health` - Application health status
+- `GET /health` and `GET /api/system/health` - Application health status, without login
 
 ## Security
 
@@ -185,7 +197,6 @@ eyrie/
 - Input validation and sanitization
 - SQL injection protection via MongoDB
 - File upload restrictions
-- CORS configuration
 
 ### Best Practices
 - **Change default credentials immediately**: Default users (admin/admin, uploader/uploader, user/user) should be changed or removed in production
@@ -206,15 +217,15 @@ Key configuration options:
 - `MONGO_URI`: MongoDB connection string (default: mongodb://mongodb:27017/eyrie)
 
 **Authentication:**
-- `SECRET_KEY`: Flask session signing key (frontend)
-- `JWT_SECRET`: JWT signing key for token authentication (backend)
+- `SECRET_KEY`: Flask session signing key
+- `JWT_SECRET`: JWT signing key for token authentication
 - `JWT_EXPIRATION_HOURS`: Token expiration time in hours (default: 24)
 - `JWT_COOKIE_SECURE`: Set to `true` for HTTPS (production), `false` for HTTP (development)
 
 **Application:**
-- `BACKEND_HOST`: Backend server host
-- `FRONTEND_HOST`: Frontend server host
-- `API_URL`: Backend API base URL
+- `EXTERNAL_BASE_PATH`: Path Eyrie is served under behind the proxy, e.g. `/eyrie` (default: none)
+- `EYRIE_HOST_PORT`: Host port for the container (default: 3000)
+- `WEB_CONCURRENCY`: Number of gunicorn worker processes (default: 2)
 
 Edit values as needed for your deployment.
 
@@ -240,6 +251,6 @@ Current version: ![Version](https://img.shields.io/github/v/release/SMD-Bioinfor
 ## Docker Hub
 
 Official images are available on Docker Hub:
-- [Frontend](https://hub.docker.com/r/clinicalgenomicslund/eyrie-frontend)
-- [Backend](https://hub.docker.com/r/clinicalgenomicslund/eyrie-backend)
+- [Eyrie](https://hub.docker.com/r/clinicalgenomicslund/eyrie)
+- [Frontend](https://hub.docker.com/r/clinicalgenomicslund/eyrie-frontend) and [Backend](https://hub.docker.com/r/clinicalgenomicslund/eyrie-backend): up to 0.6, no longer updated
 - [Eyrie-popup Tool](https://hub.docker.com/r/clinicalgenomicslund/eyrie-popup)
