@@ -38,7 +38,7 @@ SUPPORTED_METRICS = {
 
 
 @router.get("/data")
-async def get_trends_data(
+def get_trends_data(
     category: str = Query(..., description="Category to analyse"),
     metric: str = Query(..., description="Metric to track"),
     time_range: str = Query("all", description="Time range in days or 'all'"),
@@ -75,16 +75,16 @@ async def get_trends_data(
 
         match_filter = {**time_filter, **classification_filter, **qc_filter, **metadata_filter}
 
-        async with get_db_connection() as db:
+        with get_db_connection() as db:
             samples_collection = db.samples
             seqruns_collection = db.seqruns
             cursor = samples_collection.find(match_filter)
-            samples = await cursor.to_list(length=None)
+            samples = cursor.to_list(length=None)
 
             # Get seqruns data and join with samples
             seqrun_ids = list(set(sample.get("sequencing_run_id") for sample in samples if sample.get("sequencing_run_id")))
             seqruns_cursor = seqruns_collection.find({"sequencing_run_id": {"$in": seqrun_ids}})
-            seqruns = await seqruns_cursor.to_list(length=None)
+            seqruns = seqruns_cursor.to_list(length=None)
 
             # Create seqrun lookup dict
             seqruns_dict = {seqrun["sequencing_run_id"]: seqrun for seqrun in seqruns}

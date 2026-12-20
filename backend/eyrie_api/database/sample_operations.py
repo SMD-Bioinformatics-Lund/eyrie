@@ -1,10 +1,11 @@
-"""Async sample database operations."""
+"""Sample database operations."""
 
 import math
 from datetime import datetime
-from typing import Dict, Any, List, Tuple, Optional
+from typing import Callable, Dict, Any, List, Tuple, Optional
 
 from pymongo import UpdateOne
+from pymongo.errors import DuplicateKeyError
 
 from .utils import get_db_connection
 from ..utils.comments import normalised_comments
@@ -20,25 +21,25 @@ TABLE_FIELDS = [
 TABLE_PROJECTION = {**{field: 1 for field in TABLE_FIELDS}, 'qc_history': {'$slice': -1}}
 
 
-async def get_all_samples(sequencing_run_id: Optional[str] = None, table_fields: bool = False) -> List[Dict[str, Any]]:
+def get_all_samples(sequencing_run_id: Optional[str] = None, table_fields: bool = False) -> List[Dict[str, Any]]:
     """Get all samples, optionally for one sequencing run and only the samples table fields."""
     query = {'sequencing_run_id': sequencing_run_id} if sequencing_run_id else {}
     projection = TABLE_PROJECTION if table_fields else None
-    async with get_db_connection() as db:
+    with get_db_connection() as db:
         cursor = db.samples.find(query, projection)
-        return await cursor.to_list(length=None)
+        return cursor.to_list(length=None)
 
 
-async def find_sample(sample_id: str) -> Optional[Dict[str, Any]]:
+def find_sample(sample_id: str) -> Optional[Dict[str, Any]]:
     """Find sample by sample_id."""
-    async with get_db_connection() as db:
-        return await db.samples.find_one({'sample_id': sample_id})
+    with get_db_connection() as db:
+        return db.samples.find_one({'sample_id': sample_id})
 
 
-async def create_sample(sample_data: Dict[str, Any]) -> str:
+def create_sample(sample_data: Dict[str, Any]) -> str:
     """Create a new sample."""
-    async with get_db_connection() as db:
-        existing = await db.samples.find_one({'sample_id': sample_data['sample_id']})
+    with get_db_connection() as db:
+        existing = db.samples.find_one({'sample_id': sample_data['sample_id']})
         if existing:
             raise ValueError(f"Sample with ID '{sample_data['sample_id']}' already exists")
 
@@ -47,13 +48,16 @@ async def create_sample(sample_data: Dict[str, Any]) -> str:
         sample_data['created_date'] = now
         sample_data['updated_date'] = now
 
-        result = await db.samples.insert_one(sample_data)
+        try:
+            result = db.samples.insert_one(sample_data)
+        except DuplicateKeyError:
+            raise ValueError(f"Sample with ID '{sample_data['sample_id']}' already exists")
         return str(result.inserted_id)
 
 
-async def update_sample(sample_id: str, update_data: Dict[str, Any]) -> bool:
+def update_sample(sample_id: str, update_data: Dict[str, Any]) -> bool:
     """Update an existing sample."""
-    async with get_db_connection() as db:
+    with get_db_connection() as db:
         filtered_data = {k: v for k, v in update_data.items() if v is not None}
 
         if not filtered_data:
@@ -61,7 +65,7 @@ async def update_sample(sample_id: str, update_data: Dict[str, Any]) -> bool:
 
         filtered_data['updated_date'] = datetime.now()
 
-        result = await db.samples.update_one(
+        result = db.samples.update_one(
             {'sample_id': sample_id},
             {'$set': filtered_data}
         )
@@ -173,23 +177,27 @@ def reupload_update(sample_data: Dict[str, Any], existing: Dict[str, Any], user:
     return update
 
 
-async def upsert_sample(sample_data: Dict[str, Any], user: Dict[str, Any], reset_review: bool = False) -> Tuple[str, bool, bool]:
-    """Create the sample, or update it from a re-upload in one write. Returns (id, was_created, qc_reset)."""
+def upsert_sample(sample_data: Dict[str, Any], user: Dict[str, Any], reset_review: bool = False) -> Tuple[str, bool, bool]:
+    """Create the sample, or update it from a re-upload in one write, starting over if the sample was changed since it
+    was read. Returns (id, was_created, qc_reset)."""
     sample_id = sample_data['sample_id']
-    async with get_db_connection() as db:
-        existing = await db.samples.find_one({'sample_id': sample_id})
+    with get_db_connection() as db:
+        existing = db.samples.find_one({'sample_id': sample_id})
         if existing is None:
-            result = await db.samples.update_one({'sample_id': sample_id}, {'$setOnInsert': new_sample(sample_data)}, upsert=True)
+            result = db.samples.update_one({'sample_id': sample_id}, {'$setOnInsert': new_sample(sample_data)}, upsert=True)
             if result.upserted_id is not None:
                 return str(result.upserted_id), True, False
-            existing = await db.samples.find_one({'sample_id': sample_id})
+            existing = db.samples.find_one({'sample_id': sample_id})
 
-        update = reupload_update(sample_data, existing, user, reset_review)
-        await db.samples.update_one({'_id': existing['_id']}, update)
-        return str(existing['_id']), False, 'qc' in update['$set'] and not reset_review
+        while True:
+            update = reupload_update(sample_data, existing, user, reset_review)
+            unchanged = {'_id': existing['_id'], 'updated_date': existing.get('updated_date')}
+            if db.samples.update_one(unchanged, update).matched_count:
+                return str(existing['_id']), False, 'qc' in update['$set'] and not reset_review
+            existing = db.samples.find_one({'_id': existing['_id']})
 
 
-async def update_sample_qc(sample_id: str, qc_status: str, comment_text: Optional[str], user: Dict[str, Any]) -> bool:
+def update_sample_qc(sample_id: str, qc_status: str, comment_text: Optional[str], user: Dict[str, Any]) -> bool:
     """Update sample QC status, recording who set it, and optionally append a QC comment."""
     update_op: Dict[str, Any] = {
         '$set': {'qc': qc_status, 'updated_date': datetime.now()},
@@ -197,75 +205,91 @@ async def update_sample_qc(sample_id: str, qc_status: str, comment_text: Optiona
     }
     if comment_text:
         update_op['$push']['comments'] = comment_entry(user, 'qc', comment_text)
-    async with get_db_connection() as db:
-        result = await db.samples.update_one({'sample_id': sample_id}, update_op)
+    with get_db_connection() as db:
+        result = db.samples.update_one({'sample_id': sample_id}, update_op)
     return result.matched_count > 0
 
 
-async def update_sample_category(sample_id: str, category: str) -> bool:
+def update_sample_category(sample_id: str, category: str) -> bool:
     """Set the sample's metadata category."""
-    async with get_db_connection() as db:
+    with get_db_connection() as db:
         metadata = {'$cond': [{'$eq': [{'$type': '$metadata'}, 'object']}, '$metadata', {}]}
-        result = await db.samples.update_one(
+        result = db.samples.update_one(
             {'sample_id': sample_id},
             [{'$set': {'metadata': {'$mergeObjects': [metadata, {'category': category}]}, 'updated_date': datetime.now()}}]
         )
         return result.matched_count > 0
 
 
-async def add_sample_comments(sample_id: str, entries: List[Dict[str, Any]]) -> bool:
+def add_sample_comments(sample_id: str, entries: List[Dict[str, Any]]) -> bool:
     """Append comment entries to the sample."""
     update_op: Dict[str, Any] = {'$set': {'updated_date': datetime.now()}}
     if entries:
         update_op['$push'] = {'comments': {'$each': entries}}
-    async with get_db_connection() as db:
-        result = await db.samples.update_one({'sample_id': sample_id}, update_op)
+    with get_db_connection() as db:
+        result = db.samples.update_one({'sample_id': sample_id}, update_op)
     return result.matched_count > 0
 
 
-async def migrate_comments(db) -> int:
+def migrate_comments(db) -> int:
     """Convert samples whose comments are still in the old shape, or missing, to a list. Returns how many changed."""
     cursor = db.samples.find({'comments': {'$not': {'$type': 'array'}}}, {'comments': 1, 'updated_date': 1})
     updates = [
         UpdateOne({'_id': doc['_id'], 'comments': doc.get('comments')}, {'$set': {'comments': normalised_comments(doc.get('comments'), doc.get('updated_date'))}})
-        async for doc in cursor
+        for doc in cursor
     ]
     if updates:
-        await db.samples.bulk_write(updates, ordered=False)
+        db.samples.bulk_write(updates, ordered=False)
     return len(updates)
 
 
-async def update_sample_species_flags(
+def change_species_flags(sample_id: str, user: Dict[str, Any], change: Callable[[Dict[str, Any]], Optional[Dict[str, Any]]]) -> bool:
+    """Set the flag lists that change returns for the sample's current ones, recording who added or removed each flag.
+
+    Starts over if someone else changed the flags in between, so no flag is lost. Returns False if there is no such
+    sample, or change returns None to leave it as it is.
+    """
+    with get_db_connection() as db:
+        while True:
+            existing = db.samples.find_one({'sample_id': sample_id}, {field: 1 for field in FLAG_FIELDS})
+            flags = change(existing) if existing else None
+            if flags is None:
+                return False
+            update_op: Dict[str, Any] = {'$set': {**flags, 'updated_date': datetime.now()}}
+            changes = flag_changes(existing, flags, user)
+            if changes:
+                update_op['$push'] = {'species_flag_history': {'$each': changes}}
+            unchanged = {'_id': existing['_id'], **{field: existing.get(field) for field in FLAG_FIELDS}}
+            if db.samples.update_one(unchanged, update_op).matched_count:
+                return True
+
+
+def update_sample_species_flags(
     sample_id: str,
     user: Dict[str, Any],
     flagged_contaminants: Optional[List] = None,
     flagged_top_hits: Optional[List] = None
 ) -> bool:
-    """Update sample species flags (contaminants and/or top hits), recording who added or removed each flag."""
-    update_data: Dict[str, Any] = {'updated_date': datetime.now()}
-    if flagged_contaminants is not None:
-        update_data['flagged_contaminants'] = flagged_contaminants
-    if flagged_top_hits is not None:
-        update_data['flagged_top_hits'] = flagged_top_hits
-
-    async with get_db_connection() as db:
-        existing = await db.samples.find_one({'sample_id': sample_id}, {field: 1 for field in FLAG_FIELDS})
-        if existing is None:
-            return False
-        update_op: Dict[str, Any] = {'$set': update_data}
-        changes = flag_changes(existing, update_data, user)
-        if changes:
-            update_op['$push'] = {'species_flag_history': {'$each': changes}}
-        result = await db.samples.update_one({'_id': existing['_id']}, update_op)
-        return result.matched_count > 0
+    """Replace the sample's species flags (contaminants and/or top hits)."""
+    given = {'flagged_contaminants': flagged_contaminants, 'flagged_top_hits': flagged_top_hits}
+    flags = {field: species for field, species in given.items() if species is not None}
+    return change_species_flags(sample_id, user, lambda existing: flags)
 
 
-async def find_negative_controls_by_run_id(sequencing_run_id: str, classification: Optional[str] = None) -> List[Dict[str, Any]]:
+def flag_contaminant(sample_id: str, species: str, user: Dict[str, Any]) -> bool:
+    """Add a species to the sample's contaminants. Returns whether it was added, False if it already was one."""
+    def add(existing):
+        contaminants = existing.get('flagged_contaminants') or []
+        return None if species in contaminants else {'flagged_contaminants': [*contaminants, species]}
+    return change_species_flags(sample_id, user, add)
+
+
+def find_negative_controls_by_run_id(sequencing_run_id: str, classification: Optional[str] = None) -> List[Dict[str, Any]]:
     """Find negative control samples by sequencing_run_id, of the same classification type when given."""
     query = {'sequencing_run_id': sequencing_run_id, 'metadata.sample_type': 'negative control'}
     if classification:
         query['classification'] = {'$in': [classification, None]}
-    async with get_db_connection() as db:
+    with get_db_connection() as db:
         cursor = db.samples.find(
             query,
             {
@@ -275,18 +299,18 @@ async def find_negative_controls_by_run_id(sequencing_run_id: str, classificatio
                 '_id': 0
             }
         )
-        return await cursor.to_list(length=None)
+        return cursor.to_list(length=None)
 
 
-async def get_contamination_analysis(sequencing_run_id: str) -> Dict[str, Any]:
+def get_contamination_analysis(sequencing_run_id: str) -> Dict[str, Any]:
     """Analyze contamination/barcode hopping for a sequencing run.
 
     Finds species present in negative controls and analyzes their abundance
     distribution across normal samples in the same sequencing run.
     """
-    async with get_db_connection() as db:
+    with get_db_connection() as db:
         # Get negative control samples
-        negative_controls = await find_negative_controls_by_run_id(sequencing_run_id)
+        negative_controls = find_negative_controls_by_run_id(sequencing_run_id)
 
         if not negative_controls:
             return {
@@ -340,7 +364,7 @@ async def get_contamination_analysis(sequencing_run_id: str) -> Dict[str, Any]:
                 '_id': 0
             }
         )
-        normal_samples = await normal_samples_cursor.to_list(length=None)
+        normal_samples = normal_samples_cursor.to_list(length=None)
 
         if not normal_samples:
             return {
@@ -435,9 +459,9 @@ async def get_contamination_analysis(sequencing_run_id: str) -> Dict[str, Any]:
         }
 
 
-async def get_qc_overview_analysis(sequencing_run_id: str) -> Dict[str, Any]:
+def get_qc_overview_analysis(sequencing_run_id: str) -> Dict[str, Any]:
     """Get QC overview analysis including Sanger species matching."""
-    async with get_db_connection() as db:
+    with get_db_connection() as db:
         # Get all samples for this sequencing run
         samples_cursor = db.samples.find(
             {'sequencing_run_id': sequencing_run_id},
@@ -450,7 +474,7 @@ async def get_qc_overview_analysis(sequencing_run_id: str) -> Dict[str, Any]:
                 '_id': 0
             }
         )
-        all_samples = await samples_cursor.to_list(length=None)
+        all_samples = samples_cursor.to_list(length=None)
 
         if not all_samples:
             return {'message': 'No samples found for this sequencing run'}
@@ -515,9 +539,9 @@ async def get_qc_overview_analysis(sequencing_run_id: str) -> Dict[str, Any]:
         }
 
 
-async def get_read_quality_analysis(sequencing_run_id: str) -> Dict[str, Any]:
+def get_read_quality_analysis(sequencing_run_id: str) -> Dict[str, Any]:
     """Get read quality analysis across all samples in sequencing run."""
-    async with get_db_connection() as db:
+    with get_db_connection() as db:
         samples_cursor = db.samples.find(
             {'sequencing_run_id': sequencing_run_id},
             {
@@ -526,7 +550,7 @@ async def get_read_quality_analysis(sequencing_run_id: str) -> Dict[str, Any]:
                 '_id': 0
             }
         )
-        samples = await samples_cursor.to_list(length=None)
+        samples = samples_cursor.to_list(length=None)
 
         if not samples:
             return {'message': 'No samples found for this sequencing run'}
@@ -589,9 +613,9 @@ async def get_read_quality_analysis(sequencing_run_id: str) -> Dict[str, Any]:
         }
 
 
-async def get_taxonomic_diversity_analysis(sequencing_run_id: str) -> Dict[str, Any]:
+def get_taxonomic_diversity_analysis(sequencing_run_id: str) -> Dict[str, Any]:
     """Get taxonomic diversity analysis for sequencing run."""
-    async with get_db_connection() as db:
+    with get_db_connection() as db:
         samples_cursor = db.samples.find(
             {'sequencing_run_id': sequencing_run_id},
             {
@@ -601,7 +625,7 @@ async def get_taxonomic_diversity_analysis(sequencing_run_id: str) -> Dict[str, 
                 '_id': 0
             }
         )
-        samples = await samples_cursor.to_list(length=None)
+        samples = samples_cursor.to_list(length=None)
 
         if not samples:
             return {'message': 'No samples found for this sequencing run'}
@@ -638,9 +662,9 @@ async def get_taxonomic_diversity_analysis(sequencing_run_id: str) -> Dict[str, 
         }
 
 
-async def get_positive_control_validation(sequencing_run_id: str) -> Dict[str, Any]:
+def get_positive_control_validation(sequencing_run_id: str) -> Dict[str, Any]:
     """Get positive control validation analysis."""
-    async with get_db_connection() as db:
+    with get_db_connection() as db:
         # Find positive control samples
         positive_controls_cursor = db.samples.find(
             {
@@ -654,7 +678,7 @@ async def get_positive_control_validation(sequencing_run_id: str) -> Dict[str, A
                 '_id': 0
             }
         )
-        positive_controls = await positive_controls_cursor.to_list(length=None)
+        positive_controls = positive_controls_cursor.to_list(length=None)
 
         if not positive_controls:
             return {'message': 'No positive control samples found for this sequencing run'}
