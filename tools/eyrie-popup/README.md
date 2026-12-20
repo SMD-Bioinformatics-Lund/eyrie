@@ -32,7 +32,7 @@ eyrie-popup supports Python 3.11 through 3.13. It is **not compatible with Pytho
 First, verify you can connect to your Eyrie API:
 
 ```bash
-popup test-connection --api http://localhost:8000/api --username admin --password admin
+popup test-connection --api http://localhost:3000/api --username admin --password admin
 ```
 
 ### Upload a Single Sample
@@ -44,7 +44,7 @@ Generate configuration and upload sample data:
 popup generate-config --analysis-output-dirpath /path/to/analysis-files/results/trana --sample-id barcode01
 
 # Upload the sample data
-popup upload --sample barcode01_config.yaml --api http://localhost:8000/api --username admin --password admin
+popup upload --sample barcode01_config.yaml --api http://localhost:3000/api --username admin --password admin
 ```
 
 ## Sample Data Operations
@@ -83,7 +83,7 @@ On upload, a missing, ambiguous or unreadable rel-abundance file fails the sampl
 
 ```bash
 # Upload sample analysis data
-popup upload --sample config.yaml --api http://localhost:8000/api --username admin --password admin
+popup upload --sample config.yaml --api http://localhost:3000/api --username admin --password admin
 
 # Upload with dry-run to test without actually uploading
 popup upload --sample config.yaml --dry-run --verbose
@@ -102,10 +102,10 @@ Uploading a sample that already exists replaces the pipeline results in the uplo
 
 ```bash
 # Upload sample metadata only, creating missing samples
-popup upload --sample-metadata sample_metadata.tsv --create-missing --api http://localhost:8000/api --username admin --password admin
+popup upload --sample-metadata sample_metadata.tsv --create-missing --api http://localhost:3000/api --username admin --password admin
 
 # Upload sample metadata for existing samples only
-popup upload --sample-metadata sample_metadata.tsv --api http://localhost:8000/api --username admin --password admin
+popup upload --sample-metadata sample_metadata.tsv --api http://localhost:3000/api --username admin --password admin
 ```
 
 **Sample metadata file format** (TSV/CSV):
@@ -128,7 +128,7 @@ The `--create-missing` flag allows the tool to create new sample entries for sam
 
 ```bash
 # Upload both sample data and sample metadata together
-popup upload --sample config.yaml --sample-metadata sample_metadata.tsv --api http://localhost:8000/api --username admin --password admin
+popup upload --sample config.yaml --sample-metadata sample_metadata.tsv --api http://localhost:3000/api --username admin --password admin
 ```
 
 ## Sequencing Run Operations
@@ -141,7 +141,7 @@ popup upload --sample config.yaml --sample-metadata sample_metadata.tsv --api ht
 
 ```bash
 # Upload sequencing run metadata from markdown file
-popup upload --sequencing-run-metadata report.md --sequencing-run-id RUN123 --api http://localhost:8000/api --username admin --password admin
+popup upload --sequencing-run-metadata report.md --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
 ```
 
 **Markdown file format**: The tool extracts JSON blocks from markdown files:
@@ -167,10 +167,10 @@ popup upload --sequencing-run-metadata report.md --sequencing-run-id RUN123 --ap
 
 ```bash
 # Upload pipeline files with specific datetime suffix
-popup upload --analysis-output-dirpath /path/to/analysis-files/results/trana --pipeline-datetime-suffix 2025-09-30_09-46-56 --sequencing-run-id RUN123 --api http://localhost:8000/api --username admin --password admin
+popup upload --analysis-output-dirpath /path/to/analysis-files/results/trana --pipeline-datetime-suffix 2025-09-30_09-46-56 --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
 
 # Specify different pipeline software
-popup upload --analysis-output-dirpath /path/to/analysis-files/results/trana --pipeline-software metaval --pipeline-datetime-suffix 2025-09-30_09-46-56 --sequencing-run-id RUN123 --api http://localhost:8000/api --username admin --password admin
+popup upload --analysis-output-dirpath /path/to/analysis-files/results/trana --pipeline-software metaval --pipeline-datetime-suffix 2025-09-30_09-46-56 --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
 ```
 
 **Required arguments for pipeline upload:**
@@ -190,7 +190,7 @@ popup upload --analysis-output-dirpath /path/to/analysis-files/results/trana --p
 **Purpose**: Verifies connectivity to the Eyrie API and tests authentication.
 
 ```bash
-popup test-connection --api http://localhost:8000/api --username admin --password admin
+popup test-connection --api http://localhost:3000/api --username admin --password admin
 ```
 
 ### Dry Run Mode
@@ -419,7 +419,7 @@ git push origin eyrie-popup-v0.3.0
 **Connection Errors:**
 ```bash
 # Test API connectivity
-popup test-connection --api http://localhost:8000/api --username admin --password admin
+popup test-connection --api http://localhost:3000/api --username admin --password admin
 ```
 
 **File Not Found Errors:**
@@ -442,5 +442,5 @@ popup test-connection --api http://localhost:8000/api --username admin --passwor
 Use verbose output and dry-run mode for troubleshooting:
 
 ```bash
-popup upload --sample config.yaml --dry-run --verbose --api http://localhost:8000/api
+popup upload --sample config.yaml --dry-run --verbose --api http://localhost:3000/api
 ```
