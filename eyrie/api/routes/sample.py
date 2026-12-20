@@ -7,12 +7,12 @@ from eyrie.api.http import HTTPException, body, query
 from eyrie.api.models.samples import QCUpdate, CommentUpdate, CategoryUpdate, SampleCreate, SampleUpdate, SpeciesFlagsUpdate
 from eyrie.api.database.sample_operations import (
     find_sample, update_sample_qc, add_sample_comments, comment_entry, update_sample_category,
-    update_sample, upsert_sample, update_sample_species_flags,
+    update_sample, upsert_sample, mark_sample_species, update_sample_species_flags,
     find_negative_controls_by_run_id
 )
 from eyrie.api.database.review_operations import is_negative_control, reset_changed_comparisons, run_comparisons
 from eyrie.api.database.settings_operations import freeze_run_settings, settings_for_run
-from eyrie.api.routes.auth import admin_required, login_required, uploader_required
+from eyrie.api.routes.auth import ADMIN, admin_required, require, login_required, uploader_required
 from eyrie.api.utils.classification import classify_sample, comparison_controls, detected_spike
 from eyrie.api.utils.json_encoder import JSONEncoder
 
@@ -30,9 +30,7 @@ def run_negative_controls(sample):
     return find_negative_controls_by_run_id(sequencing_run_id, sample.get('classification'))
 
 
-@bp.get("/<sample_id>")
-@login_required
-def get_sample(sample_id: str, current_user: dict):
+def sample(sample_id: str):
     try:
         sample = find_sample(sample_id)
         if not sample:
@@ -43,6 +41,13 @@ def get_sample(sample_id: str, current_user: dict):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@bp.get("/<sample_id>")
+@login_required
+def get_sample(sample_id: str, current_user: dict):
+    return sample(sample_id)
+
 
 @bp.put("/<sample_id>")
 @uploader_required
@@ -116,11 +121,8 @@ def partial_update_sample(sample_id: str, current_user: dict):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@bp.put("/<sample_id>/qc")
-@login_required
-def update_qc(sample_id: str, current_user: dict):
+def set_qc(sample_id: str, qc_data: QCUpdate, current_user: dict):
     """Update sample QC status"""
-    qc_data = body(QCUpdate)
     try:
         if qc_data.qc not in ['passed', 'failed', 'unprocessed']:
             raise HTTPException(status_code=400, detail="Invalid QC status")
@@ -138,20 +140,31 @@ def update_qc(sample_id: str, current_user: dict):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@bp.put("/<sample_id>/category")
-@admin_required
-def update_category(sample_id: str, current_user: dict):
+
+@bp.put("/<sample_id>/qc")
+@login_required
+def update_qc(sample_id: str, current_user: dict):
+    qc_data = body(QCUpdate)
+    return set_qc(sample_id, qc_data, current_user)
+
+
+def set_category(sample_id: str, category_data: CategoryUpdate, current_user: dict):
     """Update sample category"""
-    category_data = body(CategoryUpdate)
+    require(current_user, ADMIN)
     if not update_sample_category(sample_id, category_data.category):
         raise HTTPException(status_code=404, detail="Sample not found")
     return {'success': True}
 
-@bp.put("/<sample_id>/comment")
-@login_required
-def update_comment(sample_id: str, current_user: dict):
+
+@bp.put("/<sample_id>/category")
+@admin_required
+def update_category(sample_id: str, current_user: dict):
+    category_data = body(CategoryUpdate)
+    return set_category(sample_id, category_data, current_user)
+
+
+def add_comments(sample_id: str, comment_data: CommentUpdate, current_user: dict):
     """Add a QC or general comment. qc_comment and other are older ways of adding one of each"""
-    comment_data = body(CommentUpdate)
     try:
         texts = [(comment_data.type, comment_data.comment), ('qc', comment_data.qc_comment), ('general', comment_data.other)]
         entries = [comment_entry(current_user, kind, text.strip()) for kind, text in texts if text and text.strip()]
@@ -163,11 +176,16 @@ def update_comment(sample_id: str, current_user: dict):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@bp.put("/<sample_id>/species-flags")
+
+@bp.put("/<sample_id>/comment")
 @login_required
-def update_species_flags(sample_id: str, current_user: dict):
+def update_comment(sample_id: str, current_user: dict):
+    comment_data = body(CommentUpdate)
+    return add_comments(sample_id, comment_data, current_user)
+
+
+def set_species_flags(sample_id: str, species_flags_data: SpeciesFlagsUpdate, current_user: dict):
     """Update sample species flags (contaminants and/or top hits)"""
-    species_flags_data = body(SpeciesFlagsUpdate)
     try:
         success = update_sample_species_flags(
             sample_id,
@@ -184,9 +202,27 @@ def update_species_flags(sample_id: str, current_user: dict):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@bp.get("/<sample_id>/negative-controls")
+
+@bp.put("/<sample_id>/species-flags")
 @login_required
-def get_negative_controls(sample_id: str, current_user: dict):
+def update_species_flags(sample_id: str, current_user: dict):
+    species_flags_data = body(SpeciesFlagsUpdate)
+    return set_species_flags(sample_id, species_flags_data, current_user)
+
+
+def mark_species(sample_id: str, species, flag, current_user: dict):
+    """Make the species top hits ('top_hit') or contaminants ('contaminant'), or neither (None)"""
+    try:
+        if not mark_sample_species(sample_id, species, flag, current_user):
+            raise HTTPException(status_code=404, detail="Sample not found")
+        return {'success': True}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+def negative_controls(sample_id: str):
     """Get the negative controls from the same sequencing run that the sample is compared with"""
     try:
         # First, get the main sample to find its sequencing_run_id
@@ -201,9 +237,14 @@ def get_negative_controls(sample_id: str, current_user: dict):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-@bp.get("/<sample_id>/classification")
+
+@bp.get("/<sample_id>/negative-controls")
 @login_required
-def get_classification(sample_id: str, current_user: dict):
+def get_negative_controls(sample_id: str, current_user: dict):
+    return negative_controls(sample_id)
+
+
+def classification(sample_id: str):
     """Get taxonomic hits flagged against the run's negative controls and spike species"""
     try:
         sample = find_sample(sample_id)
@@ -217,3 +258,9 @@ def get_classification(sample_id: str, current_user: dict):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@bp.get("/<sample_id>/classification")
+@login_required
+def get_classification(sample_id: str, current_user: dict):
+    return classification(sample_id)

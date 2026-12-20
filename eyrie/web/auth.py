@@ -9,10 +9,10 @@ import logging
 from functools import wraps
 from typing import Any, Callable, Optional
 
-from flask import g, redirect, request, url_for
+from flask import abort, g, redirect, request, url_for
 
 from ..api.http import HTTPException
-from ..api.routes.auth import verify_jwt_token
+from ..api.routes.auth import user_from_token
 from .config import settings
 
 LOG = logging.getLogger(__name__)
@@ -23,10 +23,7 @@ JWT_COOKIE_NAME = 'eyrie_jwt'
 
 class JWTUser:
     """
-    Represents a user decoded from a JWT token.
-
-    This is a simple container for user data extracted from the JWT payload.
-    No verification is done here - the backend validates the token on each API call.
+    The signed-in user, for templates and views.
     """
 
     def __init__(self, username: str, role: str, email: str = '', user_id: str = ''):
@@ -59,55 +56,30 @@ def get_jwt_from_cookie() -> Optional[str]:
     return request.cookies.get(JWT_COOKIE_NAME)
 
 
-def decode_jwt_payload(token: str) -> Optional[dict]:
-    """The token's payload if its signature is valid and it has not expired, else None."""
-    try:
-        return verify_jwt_token(token)
-    except HTTPException as e:
-        LOG.debug(f"Rejected login token: {e.detail}")
-        return None
-
-
 def get_current_user() -> Optional[JWTUser]:
-    """
-    Get the current user from the JWT cookie.
-
-    Results are cached in Flask's g object for the duration of the request.
-
-    Returns:
-        JWTUser instance if authenticated, None otherwise.
-    """
-    # Check cache first
-    if hasattr(g, '_current_user'):
-        return g._current_user
-
-    # Get token from cookie
-    token = get_jwt_from_cookie()
-    if not token:
+    """The user the login cookie was issued to, if it is valid and the account still exists and is active, else None.
+    Cached in g for the request."""
+    if not hasattr(g, '_current_user'):
         g._current_user = None
-        return None
+        g._api_user = None
+        token = get_jwt_from_cookie()
+        if token:
+            try:
+                user = user_from_token(token)
+            except HTTPException as e:
+                LOG.debug(f"Rejected login token: {e.detail}")
+            else:
+                g._api_user = user
+                g._current_user = JWTUser(username=user['username'], role=user['role'],
+                                          email=user.get('email', ''), user_id=str(user['_id']))
+    return g._current_user
 
-    # Decode payload
-    payload = decode_jwt_payload(token)
-    if not payload:
-        g._current_user = None
-        return None
 
-    # Extract user info from payload
-    # JWT payload typically has 'sub' for username, but we may also have custom fields
-    username = payload.get('sub') or payload.get('username', '')
-    role = payload.get('role', 'user')
-    email = payload.get('email', '')
-    user_id = payload.get('user_id', '')
-
-    if not username:
-        g._current_user = None
-        return None
-
-    # Create and cache user
-    user = JWTUser(username=username, role=role, email=email, user_id=user_id)
-    g._current_user = user
-    return user
+def api_user() -> dict:
+    """The signed-in user's account, as the API's functions take it"""
+    if not get_current_user():
+        abort(401)
+    return g._api_user
 
 
 def jwt_required(func: Callable[..., Any]) -> Callable[..., Any]:
