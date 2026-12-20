@@ -5,8 +5,8 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from pymongo import UpdateOne
 
-from .async_sample_operations import add_comment, comment_entry, find_negative_controls_by_run_id, review_entry
-from .async_settings_operations import settings_for_run
+from .sample_operations import add_comment, comment_entry, find_negative_controls_by_run_id, review_entry
+from .settings_operations import settings_for_run
 from .utils import get_db_connection
 from ..utils.classification import classify_sample, comparison_signature
 
@@ -17,24 +17,24 @@ def is_negative_control(sample: Optional[Dict[str, Any]]) -> bool:
     return bool(sample) and (sample.get('metadata') or {}).get('sample_type') == NEGATIVE_CONTROL
 
 
-async def run_comparisons(run_id: Optional[str], exclude: Iterable[str] = ()) -> Dict[str, Any]:
+def run_comparisons(run_id: Optional[str], exclude: Iterable[str] = ()) -> Dict[str, Any]:
     """The negative control comparison of each reviewed sample in the run, by sample ID."""
     if not run_id:
         return {}
-    async with get_db_connection() as db:
-        samples = await db.samples.find(
+    with get_db_connection() as db:
+        samples = db.samples.find(
             {'sequencing_run_id': run_id, 'qc': {'$nin': ['unprocessed', None]}, 'sample_id': {'$nin': list(exclude)}},
             {'sample_id': 1, 'sample_name': 1, 'classification': 1, 'qc': 1, 'comments': 1, 'taxonomic_data.hits': 1},
         ).to_list(length=None)
     if not samples:
         return {}
-    settings = await settings_for_run(run_id)
+    settings = settings_for_run(run_id)
     controls: Dict[Optional[str], List[Dict[str, Any]]] = {}
     comparisons = {}
     for sample in samples:
         kind = sample.get('classification')
         if kind not in controls:
-            controls[kind] = await find_negative_controls_by_run_id(run_id, kind)
+            controls[kind] = find_negative_controls_by_run_id(run_id, kind)
         comparisons[sample['sample_id']] = {
             'qc': sample['qc'],
             'comments': sample.get('comments'),
@@ -43,9 +43,9 @@ async def run_comparisons(run_id: Optional[str], exclude: Iterable[str] = ()) ->
     return comparisons
 
 
-async def reset_changed_comparisons(run_id: Optional[str], before: Dict[str, Any], user: Dict[str, Any], why: str) -> List[str]:
+def reset_changed_comparisons(run_id: Optional[str], before: Dict[str, Any], user: Dict[str, Any], why: str) -> List[str]:
     """Reset QC on the samples whose comparison differs from before, noting why. Returns their sample IDs."""
-    after = await run_comparisons(run_id)
+    after = run_comparisons(run_id)
     changed = [
         (sample_id, was) for sample_id, was in before.items()
         if sample_id in after and after[sample_id]['qc'] == was['qc'] and after[sample_id]['signature'] != was['signature']
@@ -62,6 +62,6 @@ async def reset_changed_comparisons(run_id: Optional[str], before: Dict[str, Any
         }
         add_comment(update, after[sample_id]['comments'], comment)
         updates.append(UpdateOne({'sample_id': sample_id, 'qc': was['qc']}, update))
-    async with get_db_connection() as db:
-        await db.samples.bulk_write(updates, ordered=False)
+    with get_db_connection() as db:
+        db.samples.bulk_write(updates, ordered=False)
     return [sample_id for sample_id, _ in changed]

@@ -9,7 +9,7 @@ from eyrie_api.routes.auth import require_admin
 system_router = APIRouter(prefix="/system", tags=["system"])
 
 @system_router.get("/health", operation_id="system_health_check")
-async def system_health_endpoint():
+def system_health_endpoint():
     """System health check"""
     return {
         'status': 'healthy',
@@ -19,7 +19,7 @@ async def system_health_endpoint():
     }
 
 @system_router.get("/info")
-async def system_info():
+def system_info():
     """System information"""
     return {
         "message": "Eyrie API",
@@ -36,7 +36,7 @@ async def system_info():
     }
 
 @system_router.get("/debug")
-async def debug_info(current_user: dict = Depends(require_admin)):
+def debug_info(current_user: dict = Depends(require_admin)):
     """Debug information for troubleshooting (admin only)"""
     try:
         return {
@@ -55,6 +55,6 @@ async def debug_info(current_user: dict = Depends(require_admin)):
         return {"status": "error", "error": str(e)}
 
 @system_router.get("/test")
-async def simple_test():
+def simple_test():
     """Simple test endpoint to verify backend is alive"""
     return {"message": "Backend is alive", "status": "ok"}

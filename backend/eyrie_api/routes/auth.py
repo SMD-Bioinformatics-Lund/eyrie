@@ -3,10 +3,11 @@ import jwt
 from datetime import datetime, timedelta
 from fastapi import APIRouter, HTTPException, Depends, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from pymongo.errors import DuplicateKeyError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from ..models.auth import LoginRequest, UserCreate
-from ..database.async_user_operations import find_user, find_user_by_id
+from ..database.user_operations import find_user, find_user_by_id
 from ..database.utils import get_db_connection
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -42,11 +43,11 @@ def verify_jwt_token(token: str) -> dict:
             detail="Invalid token"
         )
 
-async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
+def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
     """Get current authenticated user from JWT token"""
     payload = verify_jwt_token(credentials.credentials)
 
-    user = await find_user_by_id(payload['user_id'])
+    user = find_user_by_id(payload['user_id'])
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -61,7 +62,7 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
 
     return user
 
-async def require_admin_or_uploader(current_user: dict = Depends(get_current_user)):
+def require_admin_or_uploader(current_user: dict = Depends(get_current_user)):
     """Require user to have admin or uploader role"""
     if current_user['role'] not in ['admin', 'uploader']:
         raise HTTPException(
@@ -70,7 +71,7 @@ async def require_admin_or_uploader(current_user: dict = Depends(get_current_use
         )
     return current_user
 
-async def require_admin(current_user: dict = Depends(get_current_user)):
+def require_admin(current_user: dict = Depends(get_current_user)):
     """Require user to have admin role"""
     if current_user['role'] != 'admin':
         raise HTTPException(
@@ -80,9 +81,9 @@ async def require_admin(current_user: dict = Depends(get_current_user)):
     return current_user
 
 @router.post("/login")
-async def login(login_data: LoginRequest):
+def login(login_data: LoginRequest):
     """Authenticate user and return JWT token"""
-    user = await find_user({'username': login_data.username})
+    user = find_user({'username': login_data.username})
 
     if not user:
         raise HTTPException(
@@ -115,7 +116,7 @@ async def login(login_data: LoginRequest):
     }
 
 @router.get("/current-user")
-async def get_user_profile(current_user: dict = Depends(get_current_user)):
+def get_user_profile(current_user: dict = Depends(get_current_user)):
     """Get current user profile"""
     return {
         "username": current_user['username'],
@@ -126,18 +127,18 @@ async def get_user_profile(current_user: dict = Depends(get_current_user)):
     }
 
 @router.post("/create-uploader")
-async def create_uploader_user(
+def create_uploader_user(
     user_data: UserCreate,
     current_user: dict = Depends(require_admin)
 ):
     """Create a new uploader user (admin only)"""
-    if await find_user({'username': user_data.username}):
+    if find_user({'username': user_data.username}):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Username already exists"
         )
 
-    async with get_db_connection() as db:
+    with get_db_connection() as db:
         new_user = {
             'username': user_data.username,
             'email': user_data.email,
@@ -147,7 +148,13 @@ async def create_uploader_user(
             'is_active': True
         }
 
-        result = await db.users.insert_one(new_user)
+        try:
+            result = db.users.insert_one(new_user)
+        except DuplicateKeyError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Username already exists"
+            )
 
         return {
             "message": f"User '{user_data.username}' created successfully",

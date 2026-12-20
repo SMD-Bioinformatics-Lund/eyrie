@@ -23,38 +23,18 @@ app.add_middleware(
     allow_headers=CORS_HEADERS,
 )
 
-@app.on_event("startup")
-async def startup_event():
-    """Minimal startup without database initialization to avoid threading issues"""
-    try:
-        logger.info("=== BACKEND STARTUP BEGINNING ===")
-        logger.info("Application startup - skipping database initialization to avoid threading issues")
-        logger.info("Database initialization will be performed lazily on first request")
-
-        import os
-        logger.info(f"Environment: {os.getenv('ENVIRONMENT', 'unknown')}")
-        logger.info(f"MongoDB URI configured: {'MONGO_URI' in os.environ}")
-
-        logger.info("=== BACKEND STARTUP COMPLETED SUCCESSFULLY ===")
-    except Exception as e:
-        logger.error(f"CRITICAL: Failed to initialize application: {e}")
-        logger.error(f"Exception type: {type(e).__name__}")
-        import traceback
-        logger.error(f"Traceback: {traceback.format_exc()}")
-        logger.warning("Application started but some initialization tasks failed")
-
 @app.on_event("shutdown")
-async def shutdown_event():
+def shutdown_event():
     """Clean up database connections on shutdown"""
     try:
         logger.info("Closing database connections...")
-        await close_database()
+        close_database()
         logger.info("Application shutdown completed successfully")
     except Exception as e:
         logger.error(f"Error during shutdown: {e}")
 
 @app.get("/")
-async def root():
+def root():
     """Root endpoint - redirect to API documentation"""
     return {
         "message": "Eyrie Backend",
@@ -65,7 +45,7 @@ async def root():
     }
 
 @app.get("/api")
-async def api_root_no_slash():
+def api_root_no_slash():
     """API root endpoint without trailing slash"""
     return {
         "message": "Eyrie API",
@@ -93,7 +73,7 @@ app.include_router(seqruns.router, prefix="/api")
 app.include_router(frontend.system_router, prefix="/api")
 
 @app.get("/health", operation_id="root_health_check")
-async def root_health_check():
+def root_health_check():
     """Legacy health check endpoint"""
     return {
         'status': 'healthy',
