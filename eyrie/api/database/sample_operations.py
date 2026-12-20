@@ -2,7 +2,7 @@
 
 import math
 from datetime import datetime
-from typing import Callable, Dict, Any, List, Tuple, Optional
+from typing import Callable, Dict, Any, Iterable, List, Tuple, Optional
 
 from pymongo import UpdateOne
 from pymongo.errors import DuplicateKeyError
@@ -282,6 +282,14 @@ def flag_contaminant(sample_id: str, species: str, user: Dict[str, Any]) -> bool
         contaminants = existing.get('flagged_contaminants') or []
         return None if species in contaminants else {'flagged_contaminants': [*contaminants, species]}
     return change_species_flags(sample_id, user, add)
+
+
+def mark_sample_species(sample_id: str, species: Iterable[str], flag: Optional[str], user: Dict[str, Any]) -> bool:
+    """Move the species to the flag list for flag, 'top_hit' or 'contaminant', or off both lists if it is None."""
+    def mark(existing):
+        return {field: [s for s in existing.get(field) or [] if s not in species] + (sorted(species) if name == flag else [])
+                for field, name in FLAG_FIELDS.items()}
+    return change_species_flags(sample_id, user, mark)
 
 
 def find_negative_controls_by_run_id(sequencing_run_id: str, classification: Optional[str] = None) -> List[Dict[str, Any]]:
