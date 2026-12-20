@@ -6,28 +6,18 @@
 # =====================================================
 EYRIE_VERSION=latest
 POPUP_VERSION=latest
-FRONTEND_VERSION=${EYRIE_VERSION}
-BACKEND_VERSION=${EYRIE_VERSION}
 MONGODB_VERSION=5.0.32
 
 # =====================================================
 # Host Ports (local development)
 # =====================================================
-FRONTEND_HOST_PORT=3000
-BACKEND_HOST_PORT=8000
+EYRIE_HOST_PORT=3000
 MONGO_HOST_PORT=27017
 
 # =====================================================
 # External URLs (local development)
 # =====================================================
 EXTERNAL_BASE_PATH=
-EXTERNAL_API_URL=http://localhost:${BACKEND_HOST_PORT}/api
-
-# =====================================================
-# Internal URLs (container-to-container communication)
-# =====================================================
-INTERNAL_BACKEND_URL=http://eyrie_backend:5000
-BACKEND_BASE_PATH=/api
 
 # =====================================================
 # Database Configuration
