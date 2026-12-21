@@ -7,6 +7,7 @@ All notable changes to the Eyrie sample management system will be documented in 
 ### Added
 
 ### Fixed
+ - Fixed the samples tables showing no samples when one of them was uploaded without metadata, as `popup upload` does without `--sample-metadata`
 
 ### Changed
 

@@ -141,18 +141,19 @@
         {% for sample in samples %}
             {% set overview_url = url_for('sample.sample_overview', sample_id=sample.sample_id) %}
             {% set stats = sample | read_stats %}
+            {% set metadata = sample.metadata or {} %}
             <tr>
                 {{ row_checkbox('sample_ids', sample.sample_id, 'samplesForm', sample.sample_name) }}
                 <td title="{{ sample.sample_name }}"><a href="{{ overview_url }}" class="fw-semibold">{{ sample.sample_name }}</a></td>
                 <td title="{{ sample.lims_id or '' }}">{{ sample.lims_id or '-' }}</td>
                 <td>{{ sample.sequencing_run_id | seqrun_date or '-' }}</td>
-                <td>{{ sample.metadata.category or '-' }}</td>
+                <td>{{ metadata.category or '-' }}</td>
                 <td class="{{ {'passed': 'table-success', 'failed': 'table-danger'}.get(sample.qc, '') }}">{{ sample.qc }}</td>
                 {% set qc_by = sample | qc_reviewer %}
                 <td>{% if qc_by %}<span class="has-hover" data-bs-toggle="tooltip" title="{{ qc_by | reviewer_title }}">{{ qc_by | initials }}</span>{% else %}-{% endif %}</td>
                 <td>{{ sample.sequencing_run_id }}</td>
-                <td>{{ sample.metadata.sample_type or '-' }}</td>
-                <td>{{ sample.metadata.material or '-' }}</td>
+                <td>{{ metadata.sample_type or '-' }}</td>
+                <td>{{ metadata.material or '-' }}</td>
                 <td>{{ sample.classification }}</td>
                 {{ qc_stat_cell(stats.reads, 'reads', '{:,.0f}') }}
                 {{ qc_stat_cell(stats.filtered_percent, 'filtered_percent', '{:.1f}%') }}
