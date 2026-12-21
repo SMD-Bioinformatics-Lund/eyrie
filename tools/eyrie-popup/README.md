@@ -32,7 +32,7 @@ eyrie-popup supports Python 3.11 through 3.13. It is **not compatible with Pytho
 First, verify you can connect to your Eyrie API:
 
 ```bash
-popup test-connection --api http://localhost:8000/api --username admin --password admin
+popup test-connection --api http://localhost:3000/api --username admin --password admin
 ```
 
 ### Upload a Single Sample
@@ -40,40 +40,46 @@ popup test-connection --api http://localhost:8000/api --username admin --passwor
 Generate configuration and upload sample data:
 
 ```bash
-# Generate configuration for a sample
-popup generate-config --analysis-output-dirpath /path/to/analysis-files/results/trana --sample-id barcode01
+# Generate configuration for a sample (see below for the other analysis files)
+popup generate-config --analysis-output-dirpath /path/to/analysis-files/results/trana --sample-id barcode01 \
+  --emu-rel-abundance /path/to/analysis-files/results/trana/results/barcode01_filtered.fastq_rel-abundance.tsv
 
 # Upload the sample data
-popup upload --sample barcode01_config.yaml --api http://localhost:8000/api --username admin --password admin
+popup upload --sample barcode01_config.yaml --api http://localhost:3000/api --username admin --password admin
 ```
 
 ## Sample Data Operations
 
 ### 1. Generate Configuration
 
-**Purpose**: Creates a YAML configuration file that describes where to find analysis files for a specific sample.
+**Purpose**: Creates a YAML configuration file for one sample from the path of each analysis file.
 
-**When to use**: Before uploading sample data, or when you need to configure custom file paths.
+**When to use**: Before uploading sample data.
 
 ```bash
-# Basic usage with TRANA pipeline
-popup generate-config --analysis-output-dirpath /path/to/analysis-files/results/trana --sample-id barcode01
+DIR=/path/to/analysis-files/results/trana
 
-# Specify output file and pipeline software
-popup generate-config --analysis-output-dirpath /path/to/analysis-files/results/trana --sample-id barcode01 --output custom_config.yaml --pipeline-software metaval
-
-# With custom sample information
-popup generate-config --analysis-output-dirpath /path/to/analysis-files/results/trana --sample-id barcode01 --sample-name "Sample_001" --sequencing-run-id "RUN_20250930"
-
-# With explicit EMU files (relative to results/), e.g. from TRANA
-popup generate-config --analysis-output-dirpath /path/to/analysis-files/results/trana --sample-id barcode01 \
-  --rel-abundance-file barcode01_filtered.fastq_rel-abundance.tsv \
-  --read-assignment-file barcode01_filtered.fastq_read-assignment-distributions.tsv
+popup generate-config --analysis-output-dirpath $DIR --sample-id barcode01 \
+  --sample-name "Sample_001" --lims-id "LIMS_001" --sequencing-run-id "RUN_20250930" \
+  --emu-rel-abundance $DIR/results/barcode01_filtered.fastq_rel-abundance.tsv \
+  --emu-read-assignment $DIR/results/barcode01_filtered.fastq_read-assignment-distributions.tsv \
+  --fastqc $DIR/fastqc/barcode01_fastqc.html \
+  --krona $DIR/krona/barcode01_krona.html \
+  --multiqc $DIR/multiqc/multiqc_report.html \
+  --multiqc-data $DIR/multiqc/multiqc_data/multiqc_data.json \
+  --nanostats-unprocessed $DIR/nanoplot_unprocessed/barcode01_nanoplot_unprocessed_NanoStats.txt \
+  --nanoplot-unprocessed $DIR/nanoplot_unprocessed/barcode01_nanoplot_unprocessed_NanoPlot-report.html \
+  --nanoplot-unprocessed $DIR/nanoplot_unprocessed/barcode01_nanoplot_unprocessed_Yield_By_Length.html \
+  --nanostats-processed $DIR/nanoplot_processed/barcode01_nanoplot_processed_NanoStats.txt \
+  --nanoplot-processed $DIR/nanoplot_processed/barcode01_nanoplot_processed_NanoPlot-report.html
 ```
 
-When `--rel-abundance-file` is omitted the file is found from the sample ID in `results/`, for any TRANA preprocessing (`_downsampled`, `_filtered`, `.porechop_abi`, ...). If there is none, or more than one, `generate-config` stops and asks you to choose one with `--rel-abundance-file`. When `--read-assignment-file` is omitted, the read assignment file from the same Emu run as the rel-abundance file is used, if there is one.
+- Only `--emu-rel-abundance` is required. Files that are not given are left out of the config; nothing is searched for.
+- Repeat `--nanoplot-unprocessed` and `--nanoplot-processed` for each NanoPlot HTML file: `NanoPlot-report`, `LengthvsQualityScatterPlot_dot`, `LengthvsQualityScatterPlot_kde`, `Non_weightedHistogramReadlength`, `WeightedHistogramReadlength` and `Yield_By_Length`.
+- `--analysis-output-dirpath` is the directory Eyrie serves the files from, so every file must be in it. Paths are full paths or relative to the current directory, as in any command.
+- The files don't need to exist yet, so a pipeline can run `generate-config` before publishing its results.
 
-On upload, a missing, ambiguous or unreadable rel-abundance file fails the sample. A missing or unreadable read assignment or MultiQC file only skips those metrics, with a warning.
+On upload, a missing, ambiguous or unreadable rel-abundance file fails the sample. Any other missing file, or an unreadable read assignment or MultiQC file, is left out of the upload, with a warning.
 
 ### 2. Upload Sample Data
 
@@ -83,7 +89,7 @@ On upload, a missing, ambiguous or unreadable rel-abundance file fails the sampl
 
 ```bash
 # Upload sample analysis data
-popup upload --sample config.yaml --api http://localhost:8000/api --username admin --password admin
+popup upload --sample config.yaml --api http://localhost:3000/api --username admin --password admin
 
 # Upload with dry-run to test without actually uploading
 popup upload --sample config.yaml --dry-run --verbose
@@ -102,10 +108,10 @@ Uploading a sample that already exists replaces the pipeline results in the uplo
 
 ```bash
 # Upload sample metadata only, creating missing samples
-popup upload --sample-metadata sample_metadata.tsv --create-missing --api http://localhost:8000/api --username admin --password admin
+popup upload --sample-metadata sample_metadata.tsv --create-missing --api http://localhost:3000/api --username admin --password admin
 
 # Upload sample metadata for existing samples only
-popup upload --sample-metadata sample_metadata.tsv --api http://localhost:8000/api --username admin --password admin
+popup upload --sample-metadata sample_metadata.tsv --api http://localhost:3000/api --username admin --password admin
 ```
 
 **Sample metadata file format** (TSV/CSV):
@@ -128,7 +134,7 @@ The `--create-missing` flag allows the tool to create new sample entries for sam
 
 ```bash
 # Upload both sample data and sample metadata together
-popup upload --sample config.yaml --sample-metadata sample_metadata.tsv --api http://localhost:8000/api --username admin --password admin
+popup upload --sample config.yaml --sample-metadata sample_metadata.tsv --api http://localhost:3000/api --username admin --password admin
 ```
 
 ## Sequencing Run Operations
@@ -141,7 +147,7 @@ popup upload --sample config.yaml --sample-metadata sample_metadata.tsv --api ht
 
 ```bash
 # Upload sequencing run metadata from markdown file
-popup upload --sequencing-run-metadata report.md --sequencing-run-id RUN123 --api http://localhost:8000/api --username admin --password admin
+popup upload --sequencing-run-metadata report.md --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
 ```
 
 **Markdown file format**: The tool extracts JSON blocks from markdown files:
@@ -167,10 +173,10 @@ popup upload --sequencing-run-metadata report.md --sequencing-run-id RUN123 --ap
 
 ```bash
 # Upload pipeline files with specific datetime suffix
-popup upload --analysis-output-dirpath /path/to/analysis-files/results/trana --pipeline-datetime-suffix 2025-09-30_09-46-56 --sequencing-run-id RUN123 --api http://localhost:8000/api --username admin --password admin
+popup upload --analysis-output-dirpath /path/to/analysis-files/results/trana --pipeline-datetime-suffix 2025-09-30_09-46-56 --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
 
 # Specify different pipeline software
-popup upload --analysis-output-dirpath /path/to/analysis-files/results/trana --pipeline-software metaval --pipeline-datetime-suffix 2025-09-30_09-46-56 --sequencing-run-id RUN123 --api http://localhost:8000/api --username admin --password admin
+popup upload --analysis-output-dirpath /path/to/analysis-files/results/trana --pipeline-software metaval --pipeline-datetime-suffix 2025-09-30_09-46-56 --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
 ```
 
 **Required arguments for pipeline upload:**
@@ -190,7 +196,7 @@ popup upload --analysis-output-dirpath /path/to/analysis-files/results/trana --p
 **Purpose**: Verifies connectivity to the Eyrie API and tests authentication.
 
 ```bash
-popup test-connection --api http://localhost:8000/api --username admin --password admin
+popup test-connection --api http://localhost:3000/api --username admin --password admin
 ```
 
 ### Dry Run Mode
@@ -419,7 +425,7 @@ git push origin eyrie-popup-v0.3.0
 **Connection Errors:**
 ```bash
 # Test API connectivity
-popup test-connection --api http://localhost:8000/api --username admin --password admin
+popup test-connection --api http://localhost:3000/api --username admin --password admin
 ```
 
 **File Not Found Errors:**
@@ -442,5 +448,5 @@ popup test-connection --api http://localhost:8000/api --username admin --passwor
 Use verbose output and dry-run mode for troubleshooting:
 
 ```bash
-popup upload --sample config.yaml --dry-run --verbose --api http://localhost:8000/api
+popup upload --sample config.yaml --dry-run --verbose --api http://localhost:3000/api
 ```

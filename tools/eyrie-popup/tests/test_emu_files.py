@@ -21,13 +21,6 @@ def write(analysis, name, content=ABUNDANCE):
     (analysis / 'results' / name).write_text(content)
 
 
-def generate_config(analysis):
-    output = analysis / 'config.yaml'
-    result = CliRunner().invoke(cli, ['generate-config', '--analysis-output-dirpath', str(analysis),
-                                      '--sample-id', 'barcode01', '--output', str(output)])
-    return result, yaml.safe_load(output.read_text())['results'] if output.exists() else None
-
-
 def sample_config(analysis, rel_abundance_file, read_assignment_file=None):
     return SampleConfig(
         sample={'sample_id': 'barcode01', 'sample_name': 'S1', 'lims_id': 'L1',
@@ -39,33 +32,6 @@ def sample_config(analysis, rel_abundance_file, read_assignment_file=None):
 
 def parse(config):
     return SampleParser(config).parse_sample().sample_data
-
-
-def test_generate_config_takes_the_read_assignment_file_from_the_same_emu_run(analysis):
-    write(analysis, 'barcode01_filtered.fastq_rel-abundance.tsv')
-    write(analysis, 'barcode01_filtered.fastq_read-assignment-distributions.tsv', READ_ASSIGNMENT)
-    write(analysis, 'barcode01_downsampled.fastq_read-assignment-distributions.tsv', READ_ASSIGNMENT)
-
-    result, results = generate_config(analysis)
-
-    assert result.exit_code == 0, result.output
-    assert results['rel_abundance_file'] == 'barcode01_filtered.fastq_rel-abundance.tsv'
-    assert results['read_assignment_file'] == 'barcode01_filtered.fastq_read-assignment-distributions.tsv'
-
-
-@pytest.mark.parametrize('files, message', [
-    (['barcode01_filtered.fastq_rel-abundance.tsv', 'barcode01_downsampled.fastq_rel-abundance.tsv'], 'Several'),
-    (['barcode010_filtered.fastq_rel-abundance.tsv'], 'No rel-abundance.tsv file for barcode01'),
-])
-def test_generate_config_does_not_guess_the_rel_abundance_file(analysis, files, message):
-    for name in files:
-        write(analysis, name)
-
-    result, results = generate_config(analysis)
-
-    assert result.exit_code != 0
-    assert message in result.output
-    assert results is None
 
 
 @pytest.mark.parametrize('files, error', [

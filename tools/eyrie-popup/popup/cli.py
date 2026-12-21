@@ -2,13 +2,11 @@
 
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
-import glob
+from typing import Any, Dict, Optional, Tuple
 import os
 import sys
 import yaml
 import click
-from emuse.find_files import find_emu_file
 
 from .models import SampleConfig
 from .parser import SampleParser
@@ -398,7 +396,7 @@ def _upload_pipeline_files_only(sequencing_run_id: str, pipeline_datetime_suffix
 @click.option('-s', '--sample', 'sample_cnf', type=click.Path(exists=True, path_type=Path), help='YAML configuration file for sample analysis data [optional]')
 @click.option('-m', '--sample-metadata', 'sample_metadata_file', type=click.Path(exists=True, path_type=Path), help='TSV or CSV sample metadata file [optional]')
 @click.option('--sequencing-run-metadata', 'seqrun_metadata_file', type=click.Path(exists=True, path_type=Path), help='Markdown report file with sequencing run metadata [optional]')
-@click.option('--api', default='http://localhost:8000/api', help='Eyrie API base URL')
+@click.option('--api', default='http://localhost:3000/api', help='Eyrie API base URL')
 @click.option('--username', envvar='EYRIE_USER', help='Username for authentication (or set EYRIE_USER env var)')
 @click.option('--password', envvar='EYRIE_PASSWORD', help='Password for authentication (or set EYRIE_PASSWORD env var)')
 @click.option('--dry-run', is_flag=True, help='Parse data but do not upload to database')
@@ -505,35 +503,30 @@ def upload(sample_cnf: Optional[Path], sample_metadata_file: Optional[Path], seq
         sys.exit(1)
 
 
-REL_ABUNDANCE_SUFFIX = "rel-abundance.tsv"
-READ_ASSIGNMENT_SUFFIX = "read-assignment-distributions.tsv"
+def _path_in(directory: Path, path: Path) -> str:
+    """The path relative to the directory, also when only one of them is written through a symbolic link."""
+    real_path = os.path.join(os.path.realpath(path.parent), path.name)
+    for relative in (os.path.relpath(path, directory), os.path.relpath(real_path, os.path.realpath(directory))):
+        if relative.split(os.sep)[0] != os.pardir:
+            return relative
+    raise click.ClickException(f"{path} is not in the analysis output directory {directory}")
 
 
-def _found_rel_abundance_file(results_dir: Path, sample_id: str) -> str:
-    try:
-        return find_emu_file(results_dir, sample_id, REL_ABUNDANCE_SUFFIX).name
-    except ValueError:
-        candidates = sorted(path.name for path in results_dir.glob(f"{glob.escape(sample_id)}[._-]*{REL_ABUNDANCE_SUFFIX}"))
-    if len(candidates) == 1:
-        return candidates[0]
-    if candidates:
-        raise click.ClickException(
-            f"Several {REL_ABUNDANCE_SUFFIX} files for {sample_id}: {', '.join(candidates)}. Choose one with --rel-abundance-file."
-        )
-    raise click.ClickException(f"No {REL_ABUNDANCE_SUFFIX} file for {sample_id} in {results_dir}. Choose one with --rel-abundance-file.")
-
-
-def _matching_read_assignment_file(results_dir: Path, rel_abundance_file: str) -> Optional[str]:
-    """The read assignment file from the same Emu run as the rel-abundance file, if there is one."""
-    if not rel_abundance_file.endswith(REL_ABUNDANCE_SUFFIX):
-        return None
-    read_assignment_file = rel_abundance_file[:-len(REL_ABUNDANCE_SUFFIX)] + READ_ASSIGNMENT_SUFFIX
-    return read_assignment_file if (results_dir / read_assignment_file).is_file() else None
+def _in_directory(files: Dict[str, Any]) -> Dict[str, Any]:
+    """The config of a tool: the directory of its first file, and all its files relative to that directory."""
+    paths = [path for value in files.values() for path in (value if isinstance(value, list) else [value]) if path]
+    directory = os.path.dirname(paths[0]) or os.curdir
+    relative = lambda path: path and os.path.relpath(path, directory)
+    return {
+        "enabled": True,
+        "directory": directory,
+        **{key: [relative(path) for path in value] if isinstance(value, list) else relative(value) for key, value in files.items()}
+    }
 
 
 @cli.command()
-@click.option('--analysis-output-dirpath', required=True, type=click.Path(exists=True, path_type=Path), 
-              help='Path to analysis output directory containing pipeline subdirectories (fastqc, krona, nanoplot_processed, etc.)')
+@click.option('--analysis-output-dirpath', required=True, type=click.Path(path_type=Path),
+              help='Directory that Eyrie serves the analysis files from. All files below must be in it')
 @click.option('--sample-id', required=True, help='Sample identifier')
 @click.option('--output', '-o', type=click.Path(path_type=Path), 
               help='Output YAML file (default: {sample_id}_config.yaml)')
@@ -543,16 +536,27 @@ def _matching_read_assignment_file(results_dir: Path, rel_abundance_file: str) -
 @click.option('--classification', type=click.Choice(['16S', 'ITS']), default='16S',
               help='Classification type')
 @click.option('--pipeline-software', default='trana', help='Pipeline software used (trana, metaval, etc.)')
-@click.option('--rel-abundance-file', help='EMU rel-abundance TSV, relative to results/ (default: found from sample ID)')
-@click.option('--read-assignment-file', help='EMU read assignment distributions TSV, relative to results/ (default: the one from the same Emu run as the rel-abundance file)')
+@click.option('--emu-rel-abundance', required=True, type=click.Path(path_type=Path), help='EMU rel-abundance TSV')
+@click.option('--emu-read-assignment', type=click.Path(path_type=Path), help='EMU read assignment distributions TSV')
+@click.option('--fastqc', type=click.Path(path_type=Path), help='FastQC HTML report')
+@click.option('--krona', type=click.Path(path_type=Path), help='Krona HTML plot')
+@click.option('--multiqc', type=click.Path(path_type=Path), help='MultiQC HTML report')
+@click.option('--multiqc-data', type=click.Path(path_type=Path), help='MultiQC multiqc_data.json, for the classification summary statistics')
+@click.option('--nanoplot-unprocessed', multiple=True, type=click.Path(path_type=Path), help='NanoPlot HTML file for the unprocessed reads; repeat for each file')
+@click.option('--nanostats-unprocessed', type=click.Path(path_type=Path), help='NanoStats TXT file for the unprocessed reads')
+@click.option('--nanoplot-processed', multiple=True, type=click.Path(path_type=Path), help='NanoPlot HTML file for the processed reads; repeat for each file')
+@click.option('--nanostats-processed', type=click.Path(path_type=Path), help='NanoStats TXT file for the processed reads')
 def generate_config(analysis_output_dirpath: Path, sample_id: str, output: Optional[Path], 
                    sample_name: Optional[str], lims_id: Optional[str], 
                    sequencing_run_id: Optional[str], classification: str, pipeline_software: str,
-                   rel_abundance_file: Optional[str], read_assignment_file: Optional[str]):
-    """Generate a YAML configuration file for a single sample.
+                   emu_rel_abundance: Path, emu_read_assignment: Optional[Path], fastqc: Optional[Path],
+                   krona: Optional[Path], multiqc: Optional[Path], multiqc_data: Optional[Path],
+                   nanoplot_unprocessed: Tuple[Path, ...], nanostats_unprocessed: Optional[Path],
+                   nanoplot_processed: Tuple[Path, ...], nanostats_processed: Optional[Path]):
+    """Generate a YAML configuration file for a single sample from the path of each analysis file.
 
-    Creates a YAML config file that can be used with 'popup upload -s' to upload sample analysis data.
-    The analysis-output-dirpath should point to the directory containing analysis subdirectories.
+    The YAML can be used with 'popup upload -s' to upload the sample. Files that are not given are left out of it.
+    The files don't need to exist yet: 'popup upload' reads them.
 
     For usage examples and configuration options, see the README.md file.
     """
@@ -571,15 +575,7 @@ def generate_config(analysis_output_dirpath: Path, sample_id: str, output: Optio
     if not sequencing_run_id:
         sequencing_run_id = f"RUN_{datetime.now().strftime('%Y_%m_%d')}"
 
-    results_dir = analysis_output_dirpath / "results"
-
-    rel_abundance_file = rel_abundance_file or _found_rel_abundance_file(results_dir, sample_id)
-    if not (results_dir / rel_abundance_file).is_file():
-        raise click.ClickException(f"{results_dir / rel_abundance_file} not found")
-
-    read_assignment_file = read_assignment_file or _matching_read_assignment_file(results_dir, rel_abundance_file)
-    if read_assignment_file and not (results_dir / read_assignment_file).is_file():
-        raise click.ClickException(f"{results_dir / read_assignment_file} not found")
+    path_in = lambda path: _path_in(analysis_output_dirpath, path) if path else None
 
     # Create configuration
     config = {
@@ -593,57 +589,27 @@ def generate_config(analysis_output_dirpath: Path, sample_id: str, output: Optio
             "pipeline_software": pipeline_software
         },
         "analysis_output_dirpath": str(analysis_output_dirpath),
-        "fastqc": {
-            "enabled": True,
-            "directory": "fastqc",
-            "file": f"{sample_id}_fastqc.html"
-        },
-        "krona": {
-            "enabled": True,
-            "directory": "krona", 
-            "file": f"{sample_id}_krona.html"
-        },
-        "multiqc": {
-            "enabled": True,
-            "directory": "multiqc",
-            "report_file": "multiqc_report.html",
-            "data_file": "multiqc_data/multiqc_data.json"
-        },
-        "nanoplot": {
-            "unprocessed": {
-                "enabled": True,
-                "directory": "nanoplot_unprocessed",
-                "stats_file": f"{sample_id}_nanoplot_unprocessed_NanoStats.txt",
-                "html_files": [
-                    f"{sample_id}_nanoplot_unprocessed_NanoPlot-report.html",
-                    f"{sample_id}_nanoplot_unprocessed_LengthvsQualityScatterPlot_dot.html",
-                    f"{sample_id}_nanoplot_unprocessed_LengthvsQualityScatterPlot_kde.html",
-                    f"{sample_id}_nanoplot_unprocessed_Non_weightedHistogramReadlength.html",
-                    f"{sample_id}_nanoplot_unprocessed_WeightedHistogramReadlength.html",
-                    f"{sample_id}_nanoplot_unprocessed_Yield_By_Length.html"
-                ]
-            },
-            "processed": {
-                "enabled": True,
-                "directory": "nanoplot_processed",
-                "stats_file": f"{sample_id}_nanoplot_processed_NanoStats.txt",
-                "html_files": [
-                    f"{sample_id}_nanoplot_processed_NanoPlot-report.html",
-                    f"{sample_id}_nanoplot_processed_LengthvsQualityScatterPlot_dot.html",
-                    f"{sample_id}_nanoplot_processed_LengthvsQualityScatterPlot_kde.html",
-                    f"{sample_id}_nanoplot_processed_Non_weightedHistogramReadlength.html",
-                    f"{sample_id}_nanoplot_processed_WeightedHistogramReadlength.html",
-                    f"{sample_id}_nanoplot_processed_Yield_By_Length.html"
-                ]
-            }
-        },
-        "results": {
-            "enabled": True,
-            "directory": "results",
-            "rel_abundance_file": rel_abundance_file,
-            "read_assignment_file": read_assignment_file
-        }
+        "results": _in_directory({
+            "rel_abundance_file": path_in(emu_rel_abundance),
+            "read_assignment_file": path_in(emu_read_assignment)
+        })
     }
+    if fastqc:
+        config["fastqc"] = _in_directory({"file": path_in(fastqc)})
+    if krona:
+        config["krona"] = _in_directory({"file": path_in(krona)})
+    if multiqc or multiqc_data:
+        config["multiqc"] = _in_directory({"report_file": path_in(multiqc), "data_file": path_in(multiqc_data)})
+    nanoplot = {
+        stage: _in_directory({"stats_file": path_in(stats_file), "html_files": [path_in(path) for path in html_files]})
+        for stage, stats_file, html_files in (
+            ("unprocessed", nanostats_unprocessed, nanoplot_unprocessed),
+            ("processed", nanostats_processed, nanoplot_processed),
+        )
+        if stats_file or html_files
+    }
+    if nanoplot:
+        config["nanoplot"] = nanoplot
 
     # Write configuration file
     if not output:
@@ -658,7 +624,7 @@ def generate_config(analysis_output_dirpath: Path, sample_id: str, output: Optio
 
 
 @cli.command()
-@click.option('--api', default='http://localhost:8000/api', help='Eyrie API base URL')
+@click.option('--api', default='http://localhost:3000/api', help='Eyrie API base URL')
 @click.option('--username', envvar='EYRIE_USER', help='Username for authentication (or set EYRIE_USER env var)')
 @click.option('--password', envvar='EYRIE_PASSWORD', help='Password for authentication (or set EYRIE_PASSWORD env var)')
 def test_connection(api: str, username: Optional[str], password: Optional[str]):
