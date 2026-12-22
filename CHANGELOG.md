@@ -12,6 +12,12 @@ All notable changes to the Eyrie sample management system will be documented in 
 
 ### Changed
 
+## [0.6.3]
+
+### Fixed
+ - Fixed logged-in users being able to open files outside the analysis files directory, and page source files being served without login
+ - Fixed the login page and the link back from a sample following addresses outside Eyrie
+
 ## [0.6.2]
 
 ### Fixed
