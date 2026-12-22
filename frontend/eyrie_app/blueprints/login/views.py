@@ -17,6 +17,7 @@ from flask import (
 )
 from ...auth import jwt_required, get_current_user, set_jwt_cookie, clear_jwt_cookie
 from ...config import settings
+from ...utils.links import local_path
 from ...eyrie import serve_shared_static, serve_blueprint_static
 
 LOG = logging.getLogger(__name__)
@@ -72,7 +73,7 @@ def logout():
 def login():
     """Login a user."""
     if "next" in request.args:
-        session["next_url"] = request.args["next"]
+        session["next_url"] = local_path(request.args["next"])
 
     if request.method == "POST":
         username = request.form.get("username")

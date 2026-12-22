@@ -11,6 +11,7 @@ from ...eyrie import (
     update_sample_qc, update_sample_comment,
     update_sample_species_flags, serve_analysis_file, get_analysis_path
 )
+from ...utils.links import local_path
 
 bp = Blueprint('sample', __name__, url_prefix='', template_folder='templates')
 
@@ -23,7 +24,7 @@ FLAG_ACTIONS = {'top_hit': 'Marked {} as top hits', 'contaminant': 'Marked {} as
 def sample_overview(sample_id):
     try:
         # Get return_to parameter if provided
-        return_to = request.args.get('return_to')
+        return_to = local_path(request.args.get('return_to'))
 
         # Get sample data for server-side rendering
         sample = get_sample_from_backend(sample_id)
@@ -37,7 +38,7 @@ def sample_overview(sample_id):
         print(f"Error type: {type(e).__name__}")
         import traceback
         print(f"Traceback: {traceback.format_exc()}")
-        return_to = request.args.get('return_to')
+        return_to = local_path(request.args.get('return_to'))
         return render_template('sample_overview.html', sample_id=sample_id, sample=None, current_user=get_current_user(), return_to=return_to)
 
 @bp.route("/sample/<sample_id>/classification")
@@ -45,7 +46,7 @@ def sample_overview(sample_id):
 def sample_classification(sample_id):
     try:
         # Get return_to parameter if provided
-        return_to = request.args.get('return_to')
+        return_to = local_path(request.args.get('return_to'))
 
         # Get sample data for server-side rendering
         sample = get_sample_from_backend(sample_id)
@@ -80,7 +81,7 @@ def sample_classification(sample_id):
     except Exception as e:
         # If sample data can't be loaded, still render the template but with empty sample
         print(f"Error loading sample data for classification view: {e}")
-        return_to = request.args.get('return_to')
+        return_to = local_path(request.args.get('return_to'))
         return render_template('sample_classification.html', sample_id=sample_id, sample=None, negative_controls=[], current_user=get_current_user(), return_to=return_to)
 
 @bp.route("/sample/<sample_id>/species-flags", methods=['POST'])
@@ -108,7 +109,7 @@ def flag_species(sample_id):
 
 
 def back_to_overview(sample_id):
-    return_to = request.form.get('return_to') or None
+    return_to = local_path(request.form.get('return_to'))
     return redirect(url_for('sample.sample_overview', sample_id=sample_id, return_to=return_to))
 
 
@@ -155,7 +156,7 @@ def add_comment(sample_id):
 def sample_nanoplot(sample_id):
     try:
         # Get return_to parameter if provided
-        return_to = request.args.get('return_to')
+        return_to = local_path(request.args.get('return_to'))
 
         # Get sample data for server-side rendering
         sample = get_sample_from_backend(sample_id)
@@ -166,7 +167,7 @@ def sample_nanoplot(sample_id):
     except Exception as e:
         # If sample data can't be loaded, still render the template but with empty sample
         print(f"Error loading sample data for nanoplot: {e}")
-        return_to = request.args.get('return_to')
+        return_to = local_path(request.args.get('return_to'))
         return render_template('sample_nanoplot.html', sample_id=sample_id, sample=None, current_user=get_current_user(), return_to=return_to)
 
 # API Routes
