@@ -4,7 +4,7 @@
 # =====================================================
 # Version Management
 # =====================================================
-EYRIE_VERSION=0.6.2
+EYRIE_VERSION=0.6.3
 POPUP_VERSION=0.5.0
 FRONTEND_VERSION=${EYRIE_VERSION}
 BACKEND_VERSION=${EYRIE_VERSION}
