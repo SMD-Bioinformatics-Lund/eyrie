@@ -4,6 +4,7 @@ import requests
 from flask import Blueprint, Response, abort, redirect, render_template, request, jsonify, url_for
 from werkzeug.exceptions import HTTPException
 from ...auth import get_current_user, jwt_required
+from ...utils.links import local_path
 from ...utils.sample_filters import CATEGORIES, QC_STATUSES, filter_options, filter_samples
 from ...utils.template_filters import comments_filter, current_flags_filter, flag_reviewers_filter, qc_reviewer_filter
 from ...eyrie import get_samples_from_backend, get_sample_from_backend, update_sample_qc, update_sample_comment, update_sample_category, update_sample_species_flags, create_sample
@@ -41,9 +42,7 @@ def samples_page():
 
 
 def back_to_table(message):
-    next_url = request.form.get('next', '')
-    if not next_url.startswith('/') or next_url.startswith('//'):
-        next_url = url_for('samples.samples_page')
+    next_url = local_path(request.form.get('next')) or url_for('samples.samples_page')
     separator = '&' if '?' in next_url else '?'
     return redirect(f"{next_url}{separator}{urlencode({'message': message})}")
 

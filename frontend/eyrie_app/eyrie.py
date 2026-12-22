@@ -10,8 +10,11 @@ from functools import wraps
 from requests.structures import CaseInsensitiveDict
 
 from flask import jsonify, send_file, current_app, send_from_directory, request, abort
+from werkzeug.utils import safe_join
 
 from .config import settings
+
+ANALYSIS_FILES = '/app/analysis-files'
 
 
 # Global backend URL storage
@@ -280,22 +283,11 @@ def get_trends_data(headers: CaseInsensitiveDict, query_params: Dict[str, str]) 
 
 # Static file serving functions
 def serve_analysis_file(file_path: str):
-    """Serve analysis files from /app/analysis-files directory"""
-    try:
-        # Ensure the path is safe and within the analysis-files directory
-        safe_path = os.path.normpath(file_path).lstrip('/')
-        file_full_path = os.path.join('/app/analysis-files', safe_path)
-
-        # Check if the file exists and is within the allowed directory
-        if not file_full_path.startswith('/app/analysis-files/'):
-            return jsonify({'error': 'Invalid file path'}), 400
-
-        if os.path.exists(file_full_path) and os.path.isfile(file_full_path):
-            return send_file(file_full_path)
-        else:
-            return jsonify({'error': 'File not found'}), 404
-    except Exception as e:
-        return jsonify({'error': f'Error serving file: {str(e)}'}), 500
+    """Serve a file from the analysis files directory, and nothing outside it"""
+    full_path = safe_join(ANALYSIS_FILES, file_path)
+    if not full_path or not os.path.isfile(full_path):
+        return jsonify({'error': 'File not found'}), 404
+    return send_file(full_path)
 
 
 def serve_shared_static(filename: str):
@@ -305,9 +297,11 @@ def serve_shared_static(filename: str):
 
 
 def serve_blueprint_static(blueprint: str, filename: str):
-    """Serve blueprint-specific static assets"""
-    static_dir = os.path.join(current_app.root_path, 'blueprints', blueprint)
-    return send_from_directory(static_dir, filename)
+    """Serve blueprint-specific static assets, given as static/..."""
+    static_dir = safe_join(current_app.root_path, 'blueprints', blueprint, 'static')
+    if not static_dir or not filename.startswith('static/'):
+        abort(404)
+    return send_from_directory(static_dir, filename.removeprefix('static/'))
 
 
 # Health check functions
