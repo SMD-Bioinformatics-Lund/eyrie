@@ -6,15 +6,12 @@
 # =====================================================
 EYRIE_VERSION=0.6.3
 POPUP_VERSION=0.5.0
-FRONTEND_VERSION=${EYRIE_VERSION}
-BACKEND_VERSION=${EYRIE_VERSION}
 MONGODB_VERSION=5.0.32
 
 # =====================================================
 # Host Ports (mapped to Apache proxy)
 # =====================================================
-BACKEND_HOST_PORT=5809
-FRONTEND_HOST_PORT=5810
+EYRIE_HOST_PORT=5810
 MONGO_HOST_PORT=5811
 
 # =====================================================
@@ -23,18 +20,6 @@ MONGO_HOST_PORT=5811
 # Base path where the application is served by Apache
 EXTERNAL_BASE_PATH=/eyrie
 
-# External API URL that browsers will call (through Apache)
-# Replace 'your-domain.com' with your actual domain
-EXTERNAL_API_URL=http://your-domain.com/api
-
-# =====================================================
-# Internal URLs (container-to-container communication)
-# =====================================================
-# Internal backend URL for Flask to proxy API calls
-INTERNAL_BACKEND_URL=http://eyrie_backend:5000
-
-# Base path that backend expects to receive from Apache (Apache strips /eyrie prefix)
-BACKEND_BASE_PATH=/api
 
 # =====================================================
 # Database Configuration
