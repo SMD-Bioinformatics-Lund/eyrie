@@ -1,9 +1,7 @@
 from flask import Blueprint, render_template, redirect, url_for, request, flash
-from werkzeug.exceptions import HTTPException
-from ...auth import jwt_required, admin_required, get_current_user, get_jwt_from_cookie
-import requests
-from ...api_client import INTERNAL_API_URL, api
-from ...eyrie import update_admin_user, delete_admin_user
+from ...auth import jwt_required, admin_required, get_current_user
+from ... import data as eyrie_data
+from ...data import ApiError, create_admin_user, delete_admin_user, get_admin_users, get_spike_settings, update_admin_user
 
 bp = Blueprint('admin', __name__, url_prefix='', template_folder='templates')
 
@@ -21,31 +19,11 @@ def dashboard():
 def users():
     """User management page"""
     try:
-        backend_url = INTERNAL_API_URL
-        backend_token = get_jwt_from_cookie()
-
-        if not backend_token:
-            flash('Backend authentication required.', 'error')
-            return render_template('users.html', users=[], current_user=get_current_user())
-
-        response = api.get(
-            f"{backend_url}/api/admin/users",
-            headers={'Authorization': f'Bearer {backend_token}'},
-            timeout=10
-        )
-
-        if response.status_code == 200:
-            users_data = response.json()
-            return render_template('users.html', users=users_data, current_user=get_current_user())
-        else:
-            flash(f'Failed to load users: {response.status_code}', 'error')
-            return render_template('users.html', users=[], current_user=get_current_user())
-
-    except HTTPException:
-        raise  # Let Flask handle HTTP errors (401, 403, etc.)
-    except Exception as e:
-        flash(f'Error loading users: {str(e)}', 'error')
-        return render_template('users.html', users=[], current_user=get_current_user())
+        users_data = get_admin_users()
+    except ApiError as error:
+        flash(f'Failed to load users: {error.detail}', 'error')
+        users_data = []
+    return render_template('users.html', users=users_data, current_user=get_current_user())
 
 @bp.route("/admin/users/new", methods=['GET', 'POST'])
 @jwt_required
@@ -55,112 +33,67 @@ def create_user():
     if request.method == 'GET':
         return render_template('create_user.html', current_user=get_current_user())
 
+    data = {
+        'username': request.form.get('username'),
+        'email': request.form.get('email'),
+        'full_name': request.form.get('full_name', ''),
+        'password': request.form.get('password'),
+        'role': request.form.get('role', 'user')
+    }
+
+    if not all([data['username'], data['email'], data['password']]):
+        flash('Please fill in all required fields.', 'error')
+        return render_template('create_user.html', current_user=get_current_user(), form_data=data)
+
     try:
-        data = {
-            'username': request.form.get('username'),
-            'email': request.form.get('email'),
-            'full_name': request.form.get('full_name', ''),
-            'password': request.form.get('password'),
-            'role': request.form.get('role', 'user')
-        }
-
-        if not all([data['username'], data['email'], data['password']]):
-            flash('Please fill in all required fields.', 'error')
-            return render_template('create_user.html', current_user=get_current_user(), form_data=data)
-
-        backend_url = INTERNAL_API_URL
-        backend_token = get_jwt_from_cookie()
-
-        if not backend_token:
-            flash('Backend authentication required.', 'error')
-            return redirect(url_for('admin.users'))
-
-        response = api.post(
-            f"{backend_url}/api/admin/users",
-            headers={'Authorization': f'Bearer {backend_token}'},
-            json=data,
-            timeout=10
-        )
-
-        if response.status_code == 200:
-            flash(f'User {data["username"]} created successfully.', 'success')
-            return redirect(url_for('admin.users'))
-        else:
-            result = response.json() if response.content else {}
-            error_msg = result.get('error', f'Failed to create user (status: {response.status_code})')
-            flash(error_msg, 'error')
-            return render_template('create_user.html', current_user=get_current_user(), form_data=data)
-
-    except HTTPException:
-        raise  # Let Flask handle HTTP errors (401, 403, etc.)
-    except Exception as e:
-        flash(f'Error creating user: {str(e)}', 'error')
-        return render_template('create_user.html', current_user=get_current_user(), form_data=request.form)
+        create_admin_user(data)
+    except ApiError as error:
+        flash(f'Failed to create user: {error_message(error)}', 'error')
+        return render_template('create_user.html', current_user=get_current_user(), form_data=data)
+    flash(f'User {data["username"]} created successfully.', 'success')
+    return redirect(url_for('admin.users'))
 
 @bp.route("/admin/users/<user_id>/edit", methods=['GET', 'POST'])
 @jwt_required
 @admin_required
 def edit_user(user_id):
     """Edit existing user"""
+    if request.method == 'GET':
+        try:
+            user = next((u for u in get_admin_users() if u['_id'] == user_id), None)
+        except ApiError:
+            flash('Failed to load user data.', 'error')
+            return redirect(url_for('admin.users'))
+        if not user:
+            flash('User not found.', 'error')
+            return redirect(url_for('admin.users'))
+        return render_template('edit_user.html', user=user, current_user=get_current_user())
+
+    data = {
+        'email': request.form.get('email'),
+        'full_name': request.form.get('full_name', ''),
+        'role': request.form.get('role'),
+        'is_active': 'is_active' in request.form
+    }
+
+    password = request.form.get('password')
+    if password:
+        data['password'] = password
+
     try:
-        backend_url = INTERNAL_API_URL
-        backend_token = get_jwt_from_cookie()
+        update_admin_user(user_id, data)
+    except ApiError as error:
+        flash(f'Failed to update user: {error_message(error)}', 'error')
+        return redirect(url_for('admin.edit_user', user_id=user_id))
+    flash('User updated successfully.', 'success')
+    return redirect(url_for('admin.users'))
 
-        if not backend_token:
-            flash('Backend authentication required.', 'error')
-            return redirect(url_for('admin.users'))
 
-        if request.method == 'GET':
-            response = api.get(
-                f"{backend_url}/api/admin/users",
-                headers={'Authorization': f'Bearer {backend_token}'},
-                timeout=10
-            )
-
-            if response.status_code == 200:
-                users = response.json()
-                user = next((u for u in users if u['_id'] == user_id), None)
-                if user:
-                    return render_template('edit_user.html', user=user, current_user=get_current_user())
-                else:
-                    flash('User not found.', 'error')
-                    return redirect(url_for('admin.users'))
-            else:
-                flash('Failed to load user data.', 'error')
-                return redirect(url_for('admin.users'))
-
-        data = {
-            'email': request.form.get('email'),
-            'full_name': request.form.get('full_name', ''),
-            'role': request.form.get('role'),
-            'is_active': 'is_active' in request.form
-        }
-
-        password = request.form.get('password')
-        if password:
-            data['password'] = password
-
-        response = api.put(
-            f"{backend_url}/api/admin/users/{user_id}",
-            headers={'Authorization': f'Bearer {backend_token}'},
-            json=data,
-            timeout=10
-        )
-
-        if response.status_code == 200:
-            flash('User updated successfully.', 'success')
-            return redirect(url_for('admin.users'))
-        else:
-            result = response.json() if response.content else {}
-            error_msg = result.get('error', f'Failed to update user (status: {response.status_code})')
-            flash(error_msg, 'error')
-            return redirect(url_for('admin.edit_user', user_id=user_id))
-
-    except HTTPException:
-        raise  # Let Flask handle HTTP errors (401, 403, etc.)
-    except Exception as e:
-        flash(f'Error updating user: {str(e)}', 'error')
-        return redirect(url_for('admin.users'))
+def error_message(error):
+    """The API error's detail, or the fields that failed validation"""
+    if isinstance(error.detail, list):
+        return '; '.join(f"{item['loc'][-1]}: {item['msg']}" for item in error.detail)
+    return error.detail
 
 def selected_user_ids():
     """Selected users, leaving out the signed-in admin so they cannot lock themselves out."""
@@ -231,39 +164,25 @@ def delete_users():
     return apply_to_selected_users(delete_admin_user, 'Deleted')
 
 
-SPIKE_SETTINGS_PATH = "/api/admin/settings/spike-species"
-
-
-def spike_settings_request(method, path='', json=None):
-    backend_url = INTERNAL_API_URL
+def spike_settings_saved(change, action):
+    """Whether change() worked, with an error message if not"""
     try:
-        return requests.request(
-            method,
-            f"{backend_url}{SPIKE_SETTINGS_PATH}{path}",
-            headers={'Authorization': f'Bearer {get_jwt_from_cookie()}'},
-            json=json,
-            timeout=10
-        )
-    except requests.RequestException:
-        return None
-
-
-def spike_settings_failed(response, action):
-    if response is not None and response.status_code == 200:
+        change()
+        return True
+    except ApiError as error:
+        flash(f'Failed to {action}: {error_message(error)}', 'error')
         return False
-    status = response.status_code if response is not None else 'no response'
-    flash(f'Failed to {action} (status: {status})', 'error')
-    return True
 
 
 @bp.route("/admin/settings/spike-species")
 @jwt_required
 @admin_required
 def spike_species():
-    response = spike_settings_request('GET')
     settings = {'species': [], 'normaliser': None}
-    if not spike_settings_failed(response, 'load spike species'):
-        settings = response.json()
+    try:
+        settings = get_spike_settings()
+    except ApiError as error:
+        flash(f'Failed to load spike species: {error.detail}', 'error')
     return render_template('spike_species.html', settings=settings, current_user=get_current_user())
 
 
@@ -275,9 +194,9 @@ def add_spike_species():
     if not species:
         flash('Enter a species name.', 'warning')
         return redirect(url_for('admin.spike_species'))
-    response = spike_settings_request('POST', '/add', {'species': species})
-    if not spike_settings_failed(response, f'add {species}'):
-        if response.json().get('added'):
+    added = []
+    if spike_settings_saved(lambda: added.append(eyrie_data.add_spike_species(species)), f'add {species}'):
+        if added[0]:
             flash(f'Added {species}.', 'success')
         else:
             flash(f'{species} is already a spike species.', 'warning')
@@ -292,15 +211,13 @@ def remove_spike_species():
     if not species:
         flash('No species selected.', 'warning')
         return redirect(url_for('admin.spike_species'))
-    response = spike_settings_request('POST', '/remove', {'species': species})
-    if not spike_settings_failed(response, 'remove spike species'):
+    if spike_settings_saved(lambda: eyrie_data.remove_spike_species(species), 'remove spike species'):
         flash(f"Removed {', '.join(species)}.", 'success')
     return redirect(url_for('admin.spike_species'))
 
 
 def save_spike_normaliser(normaliser, message):
-    response = spike_settings_request('PUT', '/normaliser', {'normaliser': normaliser})
-    if not spike_settings_failed(response, 'update the normalising species'):
+    if spike_settings_saved(lambda: eyrie_data.set_spike_normaliser(normaliser), 'update the normalising species'):
         flash(message, 'success')
     return redirect(url_for('admin.spike_species'))
 
@@ -337,7 +254,6 @@ def set_classification_thresholds():
     except ValueError:
         flash('Enter an enrichment fold from 1 to 10000 and a low abundance cutoff from 0 to 100%.', 'warning')
         return redirect(url_for('admin.spike_species'))
-    response = spike_settings_request('PUT', '/thresholds', thresholds)
-    if not spike_settings_failed(response, 'update the thresholds'):
+    if spike_settings_saved(lambda: eyrie_data.set_classification_thresholds(thresholds), 'update the thresholds'):
         flash('Updated the thresholds for new sequencing runs.', 'success')
     return redirect(url_for('admin.spike_species'))

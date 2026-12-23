@@ -229,6 +229,19 @@ Key configuration options:
 
 Edit values as needed for your deployment.
 
+## Development
+
+Run Eyrie with `docker-compose -f docker-compose.dev.yml --env-file environment.dev up -d --build`, or install it with `pip install -e .[dev]`.
+
+The tests that load pages need a MongoDB they can empty, given by `EYRIE_TEST_MONGO_URI`. Never point it at a MongoDB with data you want to keep:
+
+```bash
+docker run -d --rm --name eyrie-test-mongo -p 127.0.0.1:27018:27017 mongo:5.0
+EYRIE_TEST_MONGO_URI=mongodb://127.0.0.1:27018 python -m pytest tests
+```
+
+Without it, those tests are skipped.
+
 ## Contributing
 
 1. Fork the repository

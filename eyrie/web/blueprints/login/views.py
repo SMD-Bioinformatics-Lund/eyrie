@@ -1,8 +1,6 @@
 """Manage user authentication."""
 
 import logging
-import requests
-from ...api_client import INTERNAL_API_URL, api
 
 from flask import (
     Blueprint,
@@ -14,10 +12,13 @@ from flask import (
     session,
     url_for,
 )
+from ....api.http import HTTPException as ApiError
+from ....api.models.auth import LoginRequest
+from ....api.routes.auth import log_in
 from ...auth import jwt_required, set_jwt_cookie, clear_jwt_cookie
 from ...config import settings
 from ...utils.links import local_path
-from ...eyrie import serve_shared_static, serve_blueprint_static
+from ...data import serve_shared_static, serve_blueprint_static
 
 LOG = logging.getLogger(__name__)
 
@@ -30,32 +31,12 @@ bp = Blueprint(
 )
 
 
-def get_backend_url():
-    """Get the backend URL for API calls"""
-    return INTERNAL_API_URL
-
-
 def get_auth_token(username: str, password: str):
-    """Authenticate with backend API and get token"""
+    """A login token for the user, or None if the username or password is wrong or the account is disabled"""
     try:
-        backend_url = get_backend_url()
-        response = api.post(
-            f"{backend_url}/api/auth/login",
-            json={'username': username, 'password': password},
-            timeout=10
-        )
-
-        if response.status_code == 200:
-            data = response.json()
-            return {
-                'user': data.get('user', {}),
-                'token': data.get('access_token', '')
-            }
-        else:
-            return None
-
-    except requests.RequestException as e:
-        LOG.error(f"Authentication failed: {str(e)}")
+        return log_in(LoginRequest(username=username, password=password))['access_token']
+    except ApiError as e:
+        LOG.info(f"Login refused for {username}: {e.detail}")
         return None
 
 
@@ -83,11 +64,9 @@ def login():
             return redirect(url_for("login.login"))
 
         try:
-            auth_data = get_auth_token(username, password)
+            token = get_auth_token(username, password)
 
-            if auth_data:
-                token = auth_data['token']
-
+            if token:
                 LOG.info(f"User {username} logged in successfully")
 
                 # Determine redirect URL
