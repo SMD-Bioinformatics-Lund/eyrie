@@ -3,7 +3,7 @@ from datetime import datetime
 import pytest
 from pydantic import ValidationError
 
-from eyrie_api.database.async_sample_operations import flag_changes, new_sample, reupload_update
+from eyrie_api.database.sample_operations import flag_changes, new_sample, reupload_update
 from eyrie_api.models.samples import SampleUpdate
 from eyrie_api.utils.comments import normalised_comments
 

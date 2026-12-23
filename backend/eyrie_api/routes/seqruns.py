@@ -1,14 +1,14 @@
 from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Dict, Any
 import json
-from eyrie_api.database.async_sample_operations import (
-    get_all_samples, get_contamination_analysis, update_sample_species_flags,
+from eyrie_api.database.sample_operations import (
+    flag_contaminant, get_all_samples, get_contamination_analysis,
     get_qc_overview_analysis, get_read_quality_analysis, get_taxonomic_diversity_analysis,
     get_positive_control_validation
 )
-from eyrie_api.database.async_seqrun_operations import upsert_seqrun, find_seqrun, get_all_seqruns
-from eyrie_api.database.async_review_operations import reset_changed_comparisons, run_comparisons
-from eyrie_api.database.async_settings_operations import apply_current_settings_to_run, emuse_version, get_run_settings, settings_for_run
+from eyrie_api.database.seqrun_operations import upsert_seqrun, find_seqrun, get_all_seqruns
+from eyrie_api.database.review_operations import reset_changed_comparisons, run_comparisons
+from eyrie_api.database.settings_operations import apply_current_settings_to_run, emuse_version, get_run_settings, settings_for_run
 from eyrie_api.models.seqruns import SeqrunCreate
 from eyrie_api.routes.auth import get_current_user, require_admin
 from eyrie_api.utils.classification import current_flags, detected_spike, obsolete_flags, sample_hits
@@ -17,9 +17,9 @@ from eyrie_api.utils.json_encoder import JSONEncoder
 router = APIRouter(prefix="/seqruns", tags=["sequencing_runs"])
 
 
-async def get_seqrun_samples(seqrun_id: str) -> List[Dict[str, Any]]:
+def get_seqrun_samples(seqrun_id: str) -> List[Dict[str, Any]]:
     """Get all samples for a specific sequencing run"""
-    all_samples = await get_all_samples()
+    all_samples = get_all_samples()
     seqrun_samples = [sample for sample in all_samples if sample.get('sequencing_run_id') == seqrun_id]
     return seqrun_samples
 
@@ -46,11 +46,11 @@ def calculate_seqrun_stats(samples: List[Dict[str, Any]], spike_species: List[st
     }
 
 @router.get("")
-async def get_sequencing_runs(current_user: dict = Depends(get_current_user)):
+def get_sequencing_runs(current_user: dict = Depends(get_current_user)):
     """Get list of all sequencing runs"""
     try:
         # Get all samples to correlate with sequencing runs
-        all_samples = await get_all_samples()
+        all_samples = get_all_samples()
 
         # Group samples by sequencing run ID from samples
         sample_data = {}
@@ -66,11 +66,11 @@ async def get_sequencing_runs(current_user: dict = Depends(get_current_user)):
         all_seqrun_ids = sample_seqrun_ids
 
         # Get seqrun metadata from MongoDB collection for richer data
-        all_seqrun_docs = await get_all_seqruns()
+        all_seqrun_docs = get_all_seqruns()
         seqruns_dict = {doc.get('sequencing_run_id'): doc for doc in all_seqrun_docs}
 
         # Build sequencing run data
-        run_settings = await get_run_settings(all_seqrun_ids)
+        run_settings = get_run_settings(all_seqrun_ids)
         seqruns = []
         for seqrun_id in all_seqrun_ids:
             samples = sample_data.get(seqrun_id, [])
@@ -119,20 +119,20 @@ async def get_sequencing_runs(current_user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/{seqrun_id}")
-async def get_sequencing_run(seqrun_id: str, current_user: dict = Depends(get_current_user)):
+def get_sequencing_run(seqrun_id: str, current_user: dict = Depends(get_current_user)):
     """Get details for a specific sequencing run"""
     try:
         # First try to get seqrun from MongoDB collection
-        seqrun_doc = await find_seqrun(seqrun_id)
+        seqrun_doc = find_seqrun(seqrun_id)
 
         # Get samples for this sequencing run
-        samples = await get_seqrun_samples(seqrun_id)
+        samples = get_seqrun_samples(seqrun_id)
 
         if not samples and not seqrun_doc:
             raise HTTPException(status_code=404, detail=f"Sequencing run not found: {seqrun_id}")
 
         # Calculate stats from samples
-        settings = await settings_for_run(seqrun_id)
+        settings = settings_for_run(seqrun_id)
         stats = calculate_seqrun_stats(samples, settings['species'])
 
         if seqrun_doc and isinstance(seqrun_doc, dict):
@@ -179,16 +179,16 @@ async def get_sequencing_run(seqrun_id: str, current_user: dict = Depends(get_cu
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/{seqrun_id}/classification-settings/apply")
-async def apply_classification_settings(seqrun_id: str, current_user: dict = Depends(require_admin)):
+def apply_classification_settings(seqrun_id: str, current_user: dict = Depends(require_admin)):
     """Replace the run's frozen spike settings and thresholds with the current ones (admin only)"""
-    before = await run_comparisons(seqrun_id)
-    if not await apply_current_settings_to_run(seqrun_id, current_user['username']):
+    before = run_comparisons(seqrun_id)
+    if not apply_current_settings_to_run(seqrun_id, current_user['username']):
         raise HTTPException(status_code=404, detail=f"Sequencing run not found: {seqrun_id}")
-    resets = await reset_changed_comparisons(seqrun_id, before, current_user, "the run's current settings were applied")
+    resets = reset_changed_comparisons(seqrun_id, before, current_user, "the run's current settings were applied")
     return {'success': True, 'comparison_qc_resets': resets}
 
 @router.put("/{seqrun_id}")
-async def upsert_sequencing_run(seqrun_id: str, seqrun_data: SeqrunCreate, current_user: dict = Depends(get_current_user)):
+def upsert_sequencing_run(seqrun_id: str, seqrun_data: SeqrunCreate, current_user: dict = Depends(get_current_user)):
     """Create or update sequencing run data"""
     try:
         # Ensure the seqrun_id in URL matches the data
@@ -197,7 +197,7 @@ async def upsert_sequencing_run(seqrun_id: str, seqrun_data: SeqrunCreate, curre
 
         # Convert Pydantic model to dict with proper nested serialization
         seqrun_dict = seqrun_data.dict(by_alias=True, exclude_unset=False)
-        result_id, was_created = await upsert_seqrun(seqrun_dict)
+        result_id, was_created = upsert_seqrun(seqrun_dict)
 
         status_code = 201 if was_created else 200
         action = "created" if was_created else "updated"
@@ -211,61 +211,61 @@ async def upsert_sequencing_run(seqrun_id: str, seqrun_data: SeqrunCreate, curre
 
 
 @router.get("/{seqrun_id}/contamination")
-async def get_seqrun_contamination_analysis(seqrun_id: str, current_user: dict = Depends(get_current_user)):
+def get_seqrun_contamination_analysis(seqrun_id: str, current_user: dict = Depends(get_current_user)):
     """Get contamination analysis for a specific sequencing run"""
     try:
-        contamination_data = await get_contamination_analysis(seqrun_id)
+        contamination_data = get_contamination_analysis(seqrun_id)
         return json.loads(JSONEncoder().encode(contamination_data))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/{seqrun_id}/qc/overview")
-async def get_seqrun_qc_overview(seqrun_id: str, current_user: dict = Depends(get_current_user)):
+def get_seqrun_qc_overview(seqrun_id: str, current_user: dict = Depends(get_current_user)):
     """Get QC overview analysis for a specific sequencing run"""
     try:
-        qc_data = await get_qc_overview_analysis(seqrun_id)
+        qc_data = get_qc_overview_analysis(seqrun_id)
         return json.loads(JSONEncoder().encode(qc_data))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/{seqrun_id}/qc/read-quality")
-async def get_seqrun_read_quality(seqrun_id: str, current_user: dict = Depends(get_current_user)):
+def get_seqrun_read_quality(seqrun_id: str, current_user: dict = Depends(get_current_user)):
     """Get read quality analysis for a specific sequencing run"""
     try:
-        quality_data = await get_read_quality_analysis(seqrun_id)
+        quality_data = get_read_quality_analysis(seqrun_id)
         return json.loads(JSONEncoder().encode(quality_data))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/{seqrun_id}/qc/taxonomic-diversity")
-async def get_seqrun_taxonomic_diversity(seqrun_id: str, current_user: dict = Depends(get_current_user)):
+def get_seqrun_taxonomic_diversity(seqrun_id: str, current_user: dict = Depends(get_current_user)):
     """Get taxonomic diversity analysis for a specific sequencing run"""
     try:
-        diversity_data = await get_taxonomic_diversity_analysis(seqrun_id)
+        diversity_data = get_taxonomic_diversity_analysis(seqrun_id)
         return json.loads(JSONEncoder().encode(diversity_data))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/{seqrun_id}/qc/positive-controls")
-async def get_seqrun_positive_control_validation(seqrun_id: str, current_user: dict = Depends(get_current_user)):
+def get_seqrun_positive_control_validation(seqrun_id: str, current_user: dict = Depends(get_current_user)):
     """Get positive control validation for a specific sequencing run"""
     try:
-        validation_data = await get_positive_control_validation(seqrun_id)
+        validation_data = get_positive_control_validation(seqrun_id)
         return json.loads(JSONEncoder().encode(validation_data))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/{seqrun_id}/flag-contamination")
-async def flag_species_as_contamination(seqrun_id: str, species_name: str, current_user: dict = Depends(get_current_user)):
+def flag_species_as_contamination(seqrun_id: str, species_name: str, current_user: dict = Depends(get_current_user)):
     """Flag a species as contamination across all samples in the sequencing run"""
     try:
         # Get all samples in this sequencing run
-        all_samples = await get_all_samples()
+        all_samples = get_all_samples()
         seqrun_samples = [sample for sample in all_samples if sample.get('sequencing_run_id') == seqrun_id]
 
         if not seqrun_samples:
@@ -286,24 +286,8 @@ async def flag_species_as_contamination(seqrun_id: str, species_name: str, curre
                     species_found = True
                     break
 
-            if species_found:
-                # Get current flagged contaminants
-                current_contaminants = sample.get('flagged_contaminants', [])
-
-                # Add species to contaminants if not already flagged
-                if species_name not in current_contaminants:
-                    updated_contaminants = current_contaminants + [species_name]
-
-                    # Update the sample with the new flagged contaminant
-                    success = await update_sample_species_flags(
-                        sample_id,
-                        current_user,
-                        flagged_contaminants=updated_contaminants,
-                        flagged_top_hits=sample.get('flagged_top_hits')  # Keep existing top hits
-                    )
-
-                    if success:
-                        flagged_count += 1
+            if species_found and flag_contaminant(sample_id, species_name, current_user):
+                flagged_count += 1
 
         return {
             "message": f"Successfully flagged '{species_name}' as contamination in {flagged_count} sample(s)",

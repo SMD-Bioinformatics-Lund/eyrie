@@ -9,6 +9,8 @@ All notable changes to the Eyrie sample management system will be documented in 
 ### Fixed
 
 ### Changed
+ - The backend uses PyMongo's synchronous client instead of the async one, and its routes are plain functions that FastAPI runs in its thread pool. The database modules lose their `async_` prefix
+ - MongoDB refuses a second sample, sequencing run or user with the same ID, with unique indexes created at the first request, and species flags changed by several people at once are all kept
 
 ## [0.6.3]
 
