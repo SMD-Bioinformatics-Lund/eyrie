@@ -16,13 +16,6 @@ READ_ASSIGNMENT_COLUMNS = {
 }
 
 
-def existing_file(directory: Path, filename: Optional[str]) -> Optional[Path]:
-    if not filename:
-        return None
-    path = directory / filename
-    return path if path.is_file() else None
-
-
 def add_taxon_metrics(abundances: List[TaxonomicAbundance], metrics_df, columns: List[str]) -> None:
     metrics = metrics_df.set_index('tax_id')[columns].to_dict(orient='index')
     for taxa in abundances:

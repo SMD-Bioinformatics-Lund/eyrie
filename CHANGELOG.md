@@ -9,6 +9,9 @@ All notable changes to the Eyrie sample management system will be documented in 
 ### Fixed
 
 ### Changed
+ - `popup generate-config` takes the path of each analysis file (`--emu-rel-abundance`, `--emu-read-assignment`, `--fastqc`, `--krona`, `--multiqc`, `--multiqc-data`, `--nanoplot-unprocessed`, `--nanostats-unprocessed`, `--nanoplot-processed` and `--nanostats-processed`) instead of working them out from the sample ID, and the files don't need to exist yet. Files not given are left out. `--emu-rel-abundance` is required, and it and `--emu-read-assignment` replace `--rel-abundance-file` and `--read-assignment-file`. Existing config files still work
+ - `popup upload` warns about analysis files in the config that it can't find, and NanoPlot files that Eyrie doesn't show
+ - `popup` uses `http://localhost:3000/api` unless `--api` is given, where Eyrie runs from 1.0.0
 
 ## [0.6.3]
 

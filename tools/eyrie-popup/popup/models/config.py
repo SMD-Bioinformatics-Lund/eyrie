@@ -33,15 +33,15 @@ class MultiQCConfig(BaseModel):
     """Configuration for MultiQC files."""
     enabled: bool = True
     directory: str = "multiqc"
-    report_file: str = "multiqc_report.html"
-    data_file: str = "multiqc_data/multiqc_data.json"
+    report_file: Optional[str] = "multiqc_report.html"
+    data_file: Optional[str] = "multiqc_data/multiqc_data.json"
 
 
 class NanoPlotStageConfig(BaseModel):
     """Configuration for a NanoPlot stage (processed/unprocessed)."""
     enabled: bool = True
     directory: str
-    stats_file: str  # Direct file name instead of pattern
+    stats_file: Optional[str] = None
     html_files: List[str] = []
 
 
