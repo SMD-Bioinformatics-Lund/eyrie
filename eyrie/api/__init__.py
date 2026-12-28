@@ -1,4 +1,4 @@
-"""The JSON API, served under /api for eyrie-popup, other clients and the pages' JavaScript."""
+"""The JSON API, served under /api for eyrie-cli, other clients and the pages' JavaScript."""
 
 import os
 

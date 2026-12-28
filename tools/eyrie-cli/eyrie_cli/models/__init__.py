@@ -1,4 +1,4 @@
-"""Pydantic models for Eyrie POPUP."""
+"""Pydantic models for eyrie-cli."""
 
 # Configuration models
 from .config import (
