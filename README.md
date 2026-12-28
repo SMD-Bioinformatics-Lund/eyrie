@@ -25,22 +25,22 @@ docker-compose -f docker-compose.dev.yml --env-file environment.dev up -d --buil
 
 ### 3. Upload Sample Data
 
-Install and use the eyrie-popup tool to upload sample data:
+Install and use the eyrie-cli tool to upload sample data:
 
 ```bash
-# Install eyrie-popup
-cd tools/eyrie-popup
+# Install eyrie-cli
+cd tools/eyrie-cli
 pip install -e .
 cd ../..
 
 # Upload sample data
-popup upload --sample data/test/barcode01_config.yaml --api http://localhost:3000/api --username admin --password admin
+eyrie-cli upload --sample data/test/barcode01_config.yaml --api http://localhost:3000/api --username admin --password admin
 
 # Upload sequencing run data
-popup upload --sequencing-run-metadata report.md --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
+eyrie-cli upload --sequencing-run-metadata report.md --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
 ```
 
-**For detailed eyrie-popup usage, configuration, and examples**, see [tools/eyrie-popup/README.md](tools/eyrie-popup/README.md)
+**For detailed eyrie-cli usage, configuration, and examples**, see [tools/eyrie-cli/README.md](tools/eyrie-cli/README.md)
 
 ### 4. Stop the Application
 
@@ -58,7 +58,7 @@ docker-compose -f docker-compose.dev.yml down
 - **Negative Controls**: Automatic display of negative controls from the same sequencing run
 - **Multi-view Sample Analysis**: Overview, Classification, and Quality Control views
 - **Role-based Access**: Admin, uploader, and user roles with appropriate permissions
-- **Data Upload Tool**: CLI tool (eyrie-popup) for processing and uploading analysis results
+- **Data Upload Tool**: CLI tool (eyrie-cli) for processing and uploading analysis results
 
 ## Production Deployment
 
@@ -77,7 +77,7 @@ Include /path/to/eyrie/apache-proxy.conf
 docker-compose -f docker-compose.yml --env-file environment.prod up -d
 ```
 
-Application will be available at `/eyrie` on your domain, with the API at `/eyrie/api`. The API also answers at `/api` on the container's own port, for eyrie-popup running on the same server.
+Application will be available at `/eyrie` on your domain, with the API at `/eyrie/api`. The API also answers at `/api` on the container's own port, for eyrie-cli running on the same server.
 
 ### Moving from eyrie-backend and eyrie-frontend
 
@@ -86,14 +86,14 @@ Up to 0.6, Eyrie ran as two containers, `eyrie-backend` and `eyrie-frontend`, on
 1. Back up MongoDB. The database and its documents don't change.
 2. Update `docker-compose.yml` and your environment file from this repository. `EYRIE_HOST_PORT` replaces `FRONTEND_HOST_PORT` and `BACKEND_HOST_PORT`, and `INTERNAL_BACKEND_URL`, `EXTERNAL_API_URL`, `BACKEND_BASE_PATH`, `FRONTEND_VERSION` and `BACKEND_VERSION` are no longer used. Keep your `SECRET_KEY`, `JWT_SECRET` and `EXTERNAL_BASE_PATH`.
 3. Replace the two `ProxyPass` rules in Apache with the one in `apache-proxy.conf`.
-4. Point eyrie-popup and other API clients that used the backend's port at the new port (`--api http://host:5810/api`), or at `https://your-domain/eyrie/api`.
+4. Point eyrie-cli, eyrie-popup and other API clients that used the backend's port at the new port (`--api http://host:5810/api`), or at `https://your-domain/eyrie/api`.
 5. `docker-compose --env-file environment.prod down --remove-orphans`, then `docker-compose --env-file environment.prod up -d`. Without `--remove-orphans` the old containers keep running and hold the port.
 
 ## Architecture
 
 - **Eyrie** (Flask): one app with the web interface (server-side rendering) and the JSON API under `/api`, on gunicorn
 - **Database** (MongoDB): Sample data and user management
-- **Upload Tool** (eyrie-popup): CLI tool for data processing and upload
+- **Upload Tool** (eyrie-cli): CLI tool for data processing and upload
 
 ## Data Structure
 
@@ -118,7 +118,7 @@ analysis-files/results/trana/
 3. **Upload Metadata**: Add sample metadata (TSV/CSV)
 4. **Upload Pipeline Data**: Add sequencing run pipeline information
 
-See [tools/eyrie-popup/README.md](tools/eyrie-popup/README.md) for detailed documentation.
+See [tools/eyrie-cli/README.md](tools/eyrie-cli/README.md) for detailed documentation.
 
 ## Project Structure
 
@@ -137,7 +137,7 @@ eyrie/
 ├── tests/                      # Tests
 ├── Dockerfile                  # The eyrie image
 ├── tools/                      # Processing tools
-│   └── eyrie-popup/            # Sample upload CLI tool
+│   └── eyrie-cli/              # Sample upload CLI tool
 ├── docker-compose.yml          # Production deployment
 ├── docker-compose.dev.yml      # Development deployment
 ├── environment.prod            # Production environment
@@ -266,4 +266,4 @@ Current version: ![Version](https://img.shields.io/github/v/release/SMD-Bioinfor
 Official images are available on Docker Hub:
 - [Eyrie](https://hub.docker.com/r/clinicalgenomicslund/eyrie)
 - [Frontend](https://hub.docker.com/r/clinicalgenomicslund/eyrie-frontend) and [Backend](https://hub.docker.com/r/clinicalgenomicslund/eyrie-backend): up to 0.6, no longer updated
-- [Eyrie-popup Tool](https://hub.docker.com/r/clinicalgenomicslund/eyrie-popup)
+- [eyrie-cli Tool](https://hub.docker.com/r/clinicalgenomicslund/eyrie-cli)

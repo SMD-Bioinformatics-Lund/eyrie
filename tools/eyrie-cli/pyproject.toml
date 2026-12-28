@@ -3,9 +3,9 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "eyrie-popup"
+name = "eyrie-cli"
 dynamic = ["version"]
-description = "Pipeline Output Processor and UPloader for Eyrie - parsing sequencing analysis results"
+description = "Command line tool for uploading sequencing analysis results to Eyrie"
 readme = "README.md"
 license = {text = "MIT"}
 authors = [
@@ -46,13 +46,13 @@ Repository = "https://github.com/clinicalgenomicslund/eyrie"
 Issues = "https://github.com/clinicalgenomicslund/eyrie/issues"
 
 [project.scripts]
-popup = "popup.cli:cli"
+eyrie-cli = "eyrie_cli.cli:cli"
 
 [tool.hatch.metadata]
 allow-direct-references = true
 
 [tool.hatch.version]
-path = "popup/__version__.py"
+path = "eyrie_cli/__version__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["popup"]
+packages = ["eyrie_cli"]

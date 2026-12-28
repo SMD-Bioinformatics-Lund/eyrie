@@ -1,7 +1,7 @@
 from click.testing import CliRunner
 
-from popup.api.client import EyrieAPIClient
-from popup.cli import cli
+from eyrie_cli.api.client import EyrieAPIClient
+from eyrie_cli.cli import cli
 
 
 def test_connection_failure_exits_with_an_error():

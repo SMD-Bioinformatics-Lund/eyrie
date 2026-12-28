@@ -22,11 +22,11 @@ jobs:
     - run: pip install .[dev]
     - run: python -m pytest tests
 
-  eyrie-popup:
+  eyrie-cli:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: tools/eyrie-popup
+        working-directory: tools/eyrie-cli
     steps:
     - uses: actions/checkout@v5
     - uses: actions/setup-python@v6
