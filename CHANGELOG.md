@@ -14,6 +14,7 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Fixed trends of the last days (`time_range` other than `all`) failing with a 500
 
 ### Changed
+ - Pages say that the database can't be reached, with a 503, while MongoDB is down
  - Eyrie runs as one Flask app in one container and image, `clinicalgenomicslund/eyrie`, instead of `eyrie-backend` (FastAPI) and `eyrie-frontend`. The API keeps its paths, methods, status codes and JSON under `/api` (and `EXTERNAL_BASE_PATH/api`), so eyrie-popup and other clients need no changes. Apache needs a single `ProxyPass /eyrie`. The old images are no longer updated
  - The API accepts the pages' login cookie as well as `Authorization: Bearer`, so the pages' JavaScript calls it on the same site
  - The image runs gunicorn with 2 worker processes of 8 threads; set `WEB_CONCURRENCY` to change the number of workers
