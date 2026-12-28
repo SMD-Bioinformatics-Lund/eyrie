@@ -1,4 +1,5 @@
 import pytest
+from pymongo.errors import ServerSelectionTimeoutError
 
 from eyrie.app import create_app
 from eyrie.web import data
@@ -52,6 +53,18 @@ def test_a_wrong_password_shows_the_login_page_again(app):
 def test_pages_load(admin, path):
     response = admin.get(path)
     assert response.status_code == 200, response.text[:500]
+
+
+@pytest.mark.parametrize('path', ['/login', '/samples', '/sample/s1', '/seqruns', '/trends', '/admin/users'])
+def test_pages_say_when_the_database_cannot_be_reached(admin, database, monkeypatch, path):
+    def unreachable():
+        raise ServerSelectionTimeoutError('no server')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(database, 'ensure_connected', unreachable)
+        response = admin.get(path)
+    assert response.status_code == 503 and "The database can't be reached" in response.text
+    assert admin.get(path).status_code == 200
 
 
 def test_the_samples_page_lists_the_samples(admin):
