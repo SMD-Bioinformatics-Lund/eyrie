@@ -47,7 +47,7 @@ def verify_jwt_token(token: str) -> dict:
         )
 
 def request_token() -> str:
-    """The token from an `Authorization: Bearer` header (eyrie-popup), or else from the login cookie (pages)."""
+    """The token from an `Authorization: Bearer` header (eyrie-cli), or else from the login cookie (pages)."""
     scheme, _, token = request.headers.get('Authorization', '').partition(' ')
     if scheme.lower() == 'bearer' and token:
         return token

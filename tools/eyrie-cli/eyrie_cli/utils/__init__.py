@@ -1,4 +1,4 @@
-"""Utility functions for eyrie-popup."""
+"""Utility functions for eyrie-cli."""
 
 from .file_helpers import find_file
 

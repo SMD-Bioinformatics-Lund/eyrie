@@ -4,7 +4,7 @@ from pathlib import Path
 
 from ..models import SampleConfig, SampleResults, ParsedSample
 from ..utils import find_file
-from .emu_metrics import existing_file, parse_classification_qc, parse_emu_metrics
+from .emu_metrics import parse_classification_qc, parse_emu_metrics
 from .nanoplot import NanoPlotParser
 from .nanostats import NanoStatsParser
 from .taxonomic import TaxonomicParser
@@ -86,8 +86,9 @@ class SampleParser:
 
             if self.config.multiqc and self.config.multiqc.enabled:
                 try:
+                    multiqc_data = find_file(self.seqrun_path, self.config.multiqc.directory, self.config.multiqc.data_file)
                     sample_data.classification_qc = parse_classification_qc(
-                        existing_file(self.seqrun_path / self.config.multiqc.directory, self.config.multiqc.data_file),
+                        self.seqrun_path / multiqc_data if multiqc_data else None,
                         self.config.sample.sample_id
                     )
                 except Exception as error:
