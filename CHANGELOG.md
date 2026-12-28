@@ -17,6 +17,7 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Pages say that the database can't be reached, with a 503, while MongoDB is down
  - `eyrie-cli` 1.0.0 replaces `eyrie-popup`, whose last version is 0.5.0. `popup upload` and `popup test-connection` are now `eyrie-cli upload` and `eyrie-cli test-connection`, using `http://localhost:3000/api` unless `--api` is given. There is no `generate-config`, since TRANA writes the YAML itself. YAML files made by eyrie-popup still work
  - `eyrie-cli upload` warns about analysis files in the YAML that it can't find, instead of leaving them out silently
+ - `eyrie-cli` is only published to Docker Hub, not to PyPI, which refuses packages that depend on emuse from GitHub
  - Eyrie runs as one Flask app in one container and image, `clinicalgenomicslund/eyrie`, instead of `eyrie-backend` (FastAPI) and `eyrie-frontend`. The API keeps its paths, methods, status codes and JSON under `/api` (and `EXTERNAL_BASE_PATH/api`), so eyrie-popup and other clients need no changes. Apache needs a single `ProxyPass /eyrie`. The old images are no longer updated
  - The API accepts the pages' login cookie as well as `Authorization: Bearer`, so the pages' JavaScript calls it on the same site
  - The image runs gunicorn with 2 worker processes of 8 threads; set `WEB_CONCURRENCY` to change the number of workers
