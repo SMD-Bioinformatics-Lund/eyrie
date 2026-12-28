@@ -1,16 +1,16 @@
-name: Publish eyrie-popup to PyPI
+name: Publish eyrie-cli to PyPI
 
 on:
   push:
     tags:
-      - 'eyrie-popup-v*'
+      - 'eyrie-cli-v*'
 
 jobs:
   pypi-publish:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: tools/eyrie-popup
+        working-directory: tools/eyrie-cli
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6.0.0
@@ -20,8 +20,8 @@ jobs:
       - name: Extract version from release tag
         id: version
         run: |
-          VERSION=${GITHUB_REF#refs/tags/eyrie-popup-v}
-          echo "POPUP_TAG=$VERSION" >> $GITHUB_ENV
+          VERSION=${GITHUB_REF#refs/tags/eyrie-cli-v}
+          echo "CLI_TAG=$VERSION" >> $GITHUB_ENV
 
       - name: Set up Python
         uses: actions/setup-python@v6.1.0
@@ -36,14 +36,14 @@ jobs:
 
       - name: Verify version matches release
         run: |
-          PACKAGE_VERSION=$(grep '__version__ = ' popup/__version__.py | cut -d'"' -f2)
-          RELEASE_VERSION="${{ env.POPUP_TAG }}"
+          PACKAGE_VERSION=$(grep '__version__ = ' eyrie_cli/__version__.py | cut -d'"' -f2)
+          RELEASE_VERSION="${{ env.CLI_TAG }}"
           
           if [ "$PACKAGE_VERSION" != "$RELEASE_VERSION" ]; then
             echo "Version mismatch!"
             echo "Package version: $PACKAGE_VERSION"
             echo "Release tag version: $RELEASE_VERSION"
-            echo "Please ensure the version in popup/__version__.py matches the release tag."
+            echo "Please ensure the version in eyrie_cli/__version__.py matches the release tag."
             exit 1
           fi
           
