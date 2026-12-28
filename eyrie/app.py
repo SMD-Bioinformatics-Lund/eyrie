@@ -1,8 +1,9 @@
 from datetime import date, datetime
 
 from bson import ObjectId
-from flask import Flask, redirect, request, url_for, make_response
+from flask import Flask, redirect, render_template, request, url_for, make_response
 from flask.json.provider import DefaultJSONProvider
+from pymongo.errors import ConnectionFailure
 
 from .web.config import settings
 from .web.auth import get_current_user, clear_jwt_cookie
@@ -81,10 +82,13 @@ def create_app():
 
     api_paths = ('/api/', f'{base_path}/api/') if base_path else ('/api/',)
 
+    def is_api_request():
+        return (request.path + '/').startswith(api_paths)
+
     @app.errorhandler(404)
     @app.errorhandler(405)
     def api_not_found(error):
-        if (request.path + '/').startswith(api_paths):
+        if is_api_request():
             return {'detail': error.name}, error.code
         return error
 
@@ -95,6 +99,12 @@ def create_app():
         clear_jwt_cookie(response)
         return response
 
+    @app.errorhandler(ConnectionFailure)
+    def database_unreachable(error):
+        if is_api_request():
+            raise error
+        app.logger.error(f'Could not reach the database: {error}')
+        return render_template('database_unreachable.html'), 503
 
     # Register Jinja template filters
     app.jinja_env.filters['format_number'] = format_number_filter
