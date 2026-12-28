@@ -1,6 +1,8 @@
-# Eyrie POPUP - Pipeline Output Processor and UPloader
+# eyrie-cli
 
-A Python tool for processing pipeline outputs and uploading sequencing analysis results to the Eyrie database.
+Command line tool for uploading sequencing analysis results to Eyrie.
+
+It replaces eyrie-popup, whose last version is 0.5.0. `popup upload` and `popup test-connection` are now `eyrie-cli upload` and `eyrie-cli test-connection`, with the same options, and existing sample YAML files still work. There is no `generate-config`: the pipeline writes the YAML, as described in [Sample YAML](#sample-yaml).
 
 ## Features
 
@@ -17,13 +19,13 @@ A Python tool for processing pipeline outputs and uploading sequencing analysis 
 ## Installation
 
 ```bash
-cd tools/eyrie-popup
+cd tools/eyrie-cli
 pip install -e .
 ```
 
 ### Python Version Compatibility
 
-eyrie-popup supports Python 3.11 through 3.13. It is **not compatible with Python 3.14+** due to dependencies on Pydantic v1. Emu results are parsed with [emuse](https://github.com/kclinmicro/emuse).
+eyrie-cli supports Python 3.11 through 3.13. It is **not compatible with Python 3.14+** due to dependencies on Pydantic v1. Emu results are parsed with [emuse](https://github.com/kclinmicro/emuse).
 
 ## Quick Start
 
@@ -32,69 +34,41 @@ eyrie-popup supports Python 3.11 through 3.13. It is **not compatible with Pytho
 First, verify you can connect to your Eyrie API:
 
 ```bash
-popup test-connection --api http://localhost:3000/api --username admin --password admin
+eyrie-cli test-connection --api http://localhost:3000/api --username admin --password admin
 ```
 
 ### Upload a Single Sample
 
-Generate configuration and upload sample data:
+Upload a sample from the YAML the pipeline wrote for it:
 
 ```bash
-# Generate configuration for a sample
-popup generate-config --analysis-output-dirpath /path/to/analysis-files/results/trana --sample-id barcode01
-
-# Upload the sample data
-popup upload --sample barcode01_config.yaml --api http://localhost:3000/api --username admin --password admin
+eyrie-cli upload --sample barcode01.yaml --api http://localhost:3000/api --username admin --password admin
 ```
 
 ## Sample Data Operations
 
-### 1. Generate Configuration
-
-**Purpose**: Creates a YAML configuration file that describes where to find analysis files for a specific sample.
-
-**When to use**: Before uploading sample data, or when you need to configure custom file paths.
-
-```bash
-# Basic usage with TRANA pipeline
-popup generate-config --analysis-output-dirpath /path/to/analysis-files/results/trana --sample-id barcode01
-
-# Specify output file and pipeline software
-popup generate-config --analysis-output-dirpath /path/to/analysis-files/results/trana --sample-id barcode01 --output custom_config.yaml --pipeline-software metaval
-
-# With custom sample information
-popup generate-config --analysis-output-dirpath /path/to/analysis-files/results/trana --sample-id barcode01 --sample-name "Sample_001" --sequencing-run-id "RUN_20250930"
-
-# With explicit EMU files (relative to results/), e.g. from TRANA
-popup generate-config --analysis-output-dirpath /path/to/analysis-files/results/trana --sample-id barcode01 \
-  --rel-abundance-file barcode01_filtered.fastq_rel-abundance.tsv \
-  --read-assignment-file barcode01_filtered.fastq_read-assignment-distributions.tsv
-```
-
-When `--rel-abundance-file` is omitted the file is found from the sample ID in `results/`, for any TRANA preprocessing (`_downsampled`, `_filtered`, `.porechop_abi`, ...). If there is none, or more than one, `generate-config` stops and asks you to choose one with `--rel-abundance-file`. When `--read-assignment-file` is omitted, the read assignment file from the same Emu run as the rel-abundance file is used, if there is one.
-
-On upload, a missing, ambiguous or unreadable rel-abundance file fails the sample. A missing or unreadable read assignment or MultiQC file only skips those metrics, with a warning.
-
-### 2. Upload Sample Data
+### 1. Upload Sample Data
 
 **Purpose**: Processes analysis files (FastQC, Krona, NanoPlot, taxonomic data) and uploads structured data to Eyrie.
 
-**When to use**: After generating configuration files, to upload individual sample results.
+**When to use**: After the pipeline has run, with the [YAML](#sample-yaml) it wrote for each sample.
 
 ```bash
 # Upload sample analysis data
-popup upload --sample config.yaml --api http://localhost:3000/api --username admin --password admin
+eyrie-cli upload --sample config.yaml --api http://localhost:3000/api --username admin --password admin
 
 # Upload with dry-run to test without actually uploading
-popup upload --sample config.yaml --dry-run --verbose
+eyrie-cli upload --sample config.yaml --dry-run --verbose
 
 # Re-upload, resetting the QC status, comments and top hit/contaminant flags and removing results not in this upload
-popup upload --sample config.yaml --force
+eyrie-cli upload --sample config.yaml --force
 ```
 
 Uploading a sample that already exists replaces the pipeline results in the upload and keeps its comments, top hit and contaminant flags, metadata and LIMS ID. Results missing from the upload, such as NanoPlot statistics, are kept. The QC status is kept unless the species or abundances changed, in which case it goes back to unprocessed. The re-upload is noted in the sample's QC comments.
 
-### 3. Upload Sample Metadata
+A missing, ambiguous or unreadable rel-abundance file fails the sample. Any other file that is missing or unreadable is left out, with a warning.
+
+### 2. Upload Sample Metadata
 
 **Purpose**: Uploads sample metadata from TSV/CSV files containing sample information like sample type, material, extraction kit, etc.
 
@@ -102,10 +76,10 @@ Uploading a sample that already exists replaces the pipeline results in the uplo
 
 ```bash
 # Upload sample metadata only, creating missing samples
-popup upload --sample-metadata sample_metadata.tsv --create-missing --api http://localhost:3000/api --username admin --password admin
+eyrie-cli upload --sample-metadata sample_metadata.tsv --create-missing --api http://localhost:3000/api --username admin --password admin
 
 # Upload sample metadata for existing samples only
-popup upload --sample-metadata sample_metadata.tsv --api http://localhost:3000/api --username admin --password admin
+eyrie-cli upload --sample-metadata sample_metadata.tsv --api http://localhost:3000/api --username admin --password admin
 ```
 
 **Sample metadata file format** (TSV/CSV):
@@ -120,7 +94,7 @@ barcode03	LIMS-0003	production	negative control	water	Kit_A	PrepKit_B	1:1	IC4
 
 The `--create-missing` flag allows the tool to create new sample entries for samples that don't exist in the database.
 
-### 4. Combined Sample Operations
+### 3. Combined Sample Operations
 
 **Purpose**: Upload both sample analysis data and metadata together in a single command.
 
@@ -128,7 +102,7 @@ The `--create-missing` flag allows the tool to create new sample entries for sam
 
 ```bash
 # Upload both sample data and sample metadata together
-popup upload --sample config.yaml --sample-metadata sample_metadata.tsv --api http://localhost:3000/api --username admin --password admin
+eyrie-cli upload --sample config.yaml --sample-metadata sample_metadata.tsv --api http://localhost:3000/api --username admin --password admin
 ```
 
 ## Sequencing Run Operations
@@ -141,7 +115,7 @@ popup upload --sample config.yaml --sample-metadata sample_metadata.tsv --api ht
 
 ```bash
 # Upload sequencing run metadata from markdown file
-popup upload --sequencing-run-metadata report.md --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
+eyrie-cli upload --sequencing-run-metadata report.md --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
 ```
 
 **Markdown file format**: The tool extracts JSON blocks from markdown files:
@@ -167,10 +141,10 @@ popup upload --sequencing-run-metadata report.md --sequencing-run-id RUN123 --ap
 
 ```bash
 # Upload pipeline files with specific datetime suffix
-popup upload --analysis-output-dirpath /path/to/analysis-files/results/trana --pipeline-datetime-suffix 2025-09-30_09-46-56 --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
+eyrie-cli upload --analysis-output-dirpath /path/to/analysis-files/results/trana --pipeline-datetime-suffix 2025-09-30_09-46-56 --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
 
 # Specify different pipeline software
-popup upload --analysis-output-dirpath /path/to/analysis-files/results/trana --pipeline-software metaval --pipeline-datetime-suffix 2025-09-30_09-46-56 --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
+eyrie-cli upload --analysis-output-dirpath /path/to/analysis-files/results/trana --pipeline-software metaval --pipeline-datetime-suffix 2025-09-30_09-46-56 --sequencing-run-id RUN123 --api http://localhost:3000/api --username admin --password admin
 ```
 
 **Required arguments for pipeline upload:**
@@ -190,7 +164,7 @@ popup upload --analysis-output-dirpath /path/to/analysis-files/results/trana --p
 **Purpose**: Verifies connectivity to the Eyrie API and tests authentication.
 
 ```bash
-popup test-connection --api http://localhost:3000/api --username admin --password admin
+eyrie-cli test-connection --api http://localhost:3000/api --username admin --password admin
 ```
 
 ### Dry Run Mode
@@ -201,17 +175,22 @@ popup test-connection --api http://localhost:3000/api --username admin --passwor
 
 ```bash
 # Test sample upload without uploading
-popup upload --sample config.yaml --dry-run --verbose
+eyrie-cli upload --sample config.yaml --dry-run --verbose
 
 # Test metadata upload without uploading
-popup upload --sample-metadata sample_metadata.tsv --dry-run --verbose
+eyrie-cli upload --sample-metadata sample_metadata.tsv --dry-run --verbose
 ```
 
 ## Configuration Reference
 
-### YAML Configuration Format
+### Sample YAML
 
-The YAML configuration file describes the analysis run structure:
+The pipeline writes one YAML for each sample, saying where its results are. TRANA writes them to `yaml/`.
+
+- `analysis_output_dirpath` and everything in `sample` except `barcode` and `pipeline_software` are required. The other sections are optional: leave out the ones the pipeline has no files for.
+- `analysis_output_dirpath` has to be in the directory Eyrie serves analysis files from. Each `directory` is relative to it, and each file to its `directory`.
+- `rel_abundance_file` is required in `results`. It can be a pattern, such as `barcode01*.fastq_rel-abundance.tsv`, that matches one file.
+- `html_files` can list every NanoPlot plot. Eyrie shows the report, the two length and quality plots, the two read length histograms and the yield by length.
 
 ```yaml
 # Sample information
@@ -304,7 +283,7 @@ The tool expects analysis files to be organized as follows:
 
 ### Environment Variables
 
-eyrie-popup supports configuration through environment variables:
+eyrie-cli supports configuration through environment variables:
 
 - `EYRIE_ANALYSIS_OUTPUT_DIRPATH`: Analysis results directory path
   - Used for pipeline file discovery during upload
@@ -373,7 +352,7 @@ Sequencing run data includes:
 ### Installation for Development
 
 ```bash
-cd tools/eyrie-popup
+cd tools/eyrie-cli
 pip install -e ".[dev]"
 ```
 
@@ -384,7 +363,7 @@ pip install -e ".[dev]"
 python -m pytest
 
 # Run with coverage
-python -m pytest --cov=popup
+python -m pytest --cov=eyrie_cli
 
 # Run specific test file
 python -m pytest tests/test_parser.py
@@ -394,22 +373,22 @@ python -m pytest tests/test_parser.py
 
 ```bash
 # Format code
-black popup/
+black eyrie_cli/
 
 # Type checking
-mypy popup/
+mypy eyrie_cli/
 
 # Linting
-flake8 popup/
+flake8 eyrie_cli/
 ```
 
 ### Releasing
 
-eyrie-popup is versioned independently of Eyrie and is not published by GitHub releases. Publishing to PyPI and Docker Hub is triggered by pushing a tag that matches `popup/__version__.py`:
+eyrie-cli is versioned independently of Eyrie and is not published by GitHub releases. Publishing to PyPI and Docker Hub is triggered by pushing a tag that matches `eyrie_cli/__version__.py`:
 
 ```bash
-git tag eyrie-popup-v0.3.0
-git push origin eyrie-popup-v0.3.0
+git tag eyrie-cli-v1.0.0
+git push origin eyrie-cli-v1.0.0
 ```
 
 ## Troubleshooting
@@ -419,7 +398,7 @@ git push origin eyrie-popup-v0.3.0
 **Connection Errors:**
 ```bash
 # Test API connectivity
-popup test-connection --api http://localhost:3000/api --username admin --password admin
+eyrie-cli test-connection --api http://localhost:3000/api --username admin --password admin
 ```
 
 **File Not Found Errors:**
@@ -433,7 +412,7 @@ popup test-connection --api http://localhost:3000/api --username admin --passwor
 - Verify API URL is correct
 
 **Configuration Errors:**
-- Use `popup generate-config --help` to see all options
+- Use `eyrie-cli upload --help` to see all options
 - Validate YAML syntax in configuration files
 - Check required vs optional fields in configuration
 
@@ -442,5 +421,5 @@ popup test-connection --api http://localhost:3000/api --username admin --passwor
 Use verbose output and dry-run mode for troubleshooting:
 
 ```bash
-popup upload --sample config.yaml --dry-run --verbose --api http://localhost:3000/api
+eyrie-cli upload --sample config.yaml --dry-run --verbose --api http://localhost:3000/api
 ```

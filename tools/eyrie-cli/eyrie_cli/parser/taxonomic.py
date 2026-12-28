@@ -57,7 +57,7 @@ class TaxonomicParser:
     def parse_rel_abundance(self, results_config) -> List[TaxonomicAbundance]:
         """Parse relative abundance TSV file."""
         pattern = str(self.seqrun_path / results_config.directory / results_config.rel_abundance_file)
-        matching_files = sorted(glob.glob(pattern))
+        matching_files = [pattern] if Path(pattern).is_file() else sorted(glob.glob(pattern))
 
         if not matching_files:
             raise FileNotFoundError(f"No rel-abundance file matches {pattern}")

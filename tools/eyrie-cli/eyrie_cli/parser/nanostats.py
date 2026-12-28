@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Optional
 
 from ..models import NanoStats
+from ..utils import find_file
 
 
 class NanoStatsParser:
@@ -13,12 +14,11 @@ class NanoStatsParser:
     def __init__(self, seqrun_path: Path):
         self.seqrun_path = seqrun_path
 
-    def parse_nano_stats(self, directory: str, filename: str) -> Optional[NanoStats]:
+    def parse_nano_stats(self, directory: str, filename: Optional[str]) -> Optional[NanoStats]:
         """Parse NanoStats.txt file."""
-        stats_file = self.seqrun_path / directory / filename
-
-        if not stats_file.exists():
+        if not find_file(self.seqrun_path, directory, filename):
             return None
+        stats_file = self.seqrun_path / directory / filename
 
         try:
             with open(stats_file, 'r') as f:

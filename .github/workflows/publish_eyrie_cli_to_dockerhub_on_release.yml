@@ -1,9 +1,9 @@
-name: Publish eyrie-popup to DockerHub
+name: Publish eyrie-cli to DockerHub
 
 on:
   push:
     tags:
-      - 'eyrie-popup-v*'
+      - 'eyrie-cli-v*'
 
 jobs:
   docker-publish:
@@ -21,20 +21,20 @@ jobs:
       - name: Extract version from release tag
         id: version
         run: |
-          VERSION=${GITHUB_REF#refs/tags/eyrie-popup-v}
-          echo "POPUP_TAG=$VERSION" >> $GITHUB_ENV
-          echo "POPUP_TAG_LATEST=latest" >> $GITHUB_ENV
+          VERSION=${GITHUB_REF#refs/tags/eyrie-cli-v}
+          echo "CLI_TAG=$VERSION" >> $GITHUB_ENV
+          echo "CLI_TAG_LATEST=latest" >> $GITHUB_ENV
 
       - name: Verify version matches release
         run: |
-          PACKAGE_VERSION=$(grep '__version__ = ' tools/eyrie-popup/popup/__version__.py | cut -d'"' -f2)
-          RELEASE_VERSION="${{ env.POPUP_TAG }}"
+          PACKAGE_VERSION=$(grep '__version__ = ' tools/eyrie-cli/eyrie_cli/__version__.py | cut -d'"' -f2)
+          RELEASE_VERSION="${{ env.CLI_TAG }}"
           
           if [ "$PACKAGE_VERSION" != "$RELEASE_VERSION" ]; then
             echo "Version mismatch!"
             echo "Package version: $PACKAGE_VERSION"
             echo "Release tag version: $RELEASE_VERSION"
-            echo "Please ensure the version in popup/__version__.py matches the release tag."
+            echo "Please ensure the version in eyrie_cli/__version__.py matches the release tag."
             exit 1
           fi
           
@@ -53,22 +53,22 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5.10.0
         with:
-          images: clinicalgenomicslund/eyrie-popup
+          images: clinicalgenomicslund/eyrie-cli
           tags: |
             type=raw,value=latest
-            type=raw,value=${{ env.POPUP_TAG }}
+            type=raw,value=${{ env.CLI_TAG }}
           labels: |
-            org.opencontainers.image.title=eyrie-popup
-            org.opencontainers.image.description=Pipeline Output Processor and UPloader for Eyrie - parsing sequencing analysis results
-            org.opencontainers.image.version=${{ env.POPUP_TAG }}
+            org.opencontainers.image.title=eyrie-cli
+            org.opencontainers.image.description=Command line tool for uploading sequencing analysis results to Eyrie
+            org.opencontainers.image.version=${{ env.CLI_TAG }}
             org.opencontainers.image.source=https://github.com/clinicalgenomicslund/eyrie
             org.opencontainers.image.licenses=MIT
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6.19.2
         with:
-          context: tools/eyrie-popup
-          file: tools/eyrie-popup/Dockerfile
+          context: tools/eyrie-cli
+          file: tools/eyrie-cli/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
@@ -79,5 +79,5 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-          repository: clinicalgenomicslund/eyrie-popup
-          readme-filepath: tools/eyrie-popup/README.md
+          repository: clinicalgenomicslund/eyrie-cli
+          readme-filepath: tools/eyrie-cli/README.md
