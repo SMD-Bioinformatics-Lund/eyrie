@@ -384,7 +384,7 @@ flake8 eyrie_cli/
 
 ### Releasing
 
-eyrie-cli is versioned independently of Eyrie and is not published by GitHub releases. Publishing to PyPI and Docker Hub is triggered by pushing a tag that matches `eyrie_cli/__version__.py`:
+eyrie-cli is versioned independently of Eyrie and is not published by GitHub releases. Publishing to Docker Hub is triggered by pushing a tag that matches `eyrie_cli/__version__.py`:
 
 ```bash
 git tag eyrie-cli-v1.0.0
