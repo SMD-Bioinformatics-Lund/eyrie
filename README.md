@@ -170,6 +170,7 @@ The API accepts the token as `Authorization: Bearer <token>`, or the pages' logi
 - `GET /api/seqruns` - List all sequencing runs with statistics
 - `GET /api/seqruns/{seqrun_id}` - Get sequencing run details with samples and pipeline data
 - `PUT /api/seqruns/{seqrun_id}` - Create or update sequencing run data (admin/uploader only)
+- `POST /api/seqruns/{seqrun_id}/flag-contamination` - Flag a species as contamination in all samples of the run (admin/uploader only)
 
 ### Trends Endpoints (Authentication required)
 - `GET /api/trends/data` - Get trends analysis data with filtering and grouping options

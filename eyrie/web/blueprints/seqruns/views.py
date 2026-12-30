@@ -612,13 +612,13 @@ def seqrun_quality_control(seqrun_id):
         return render_template('seqrun_quality_control.html', seqrun=None)
 
 
-@bp.route('/seqruns/<seqrun_id>/flag-contamination', methods=['GET'])
+@bp.route('/seqruns/<seqrun_id>/flag-contamination', methods=['POST'])
 @jwt_required
 def flag_contamination(seqrun_id):
     """Handle form submission to flag species as contamination"""
 
     try:
-        species_name = request.args.get('species_name')
+        species_name = request.form.get('species_name')
         if not species_name:
             flash('Species name is required', 'error')
             return redirect(url_for('seqruns.seqrun_quality_control', seqrun_id=seqrun_id))

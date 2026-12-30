@@ -1,7 +1,7 @@
 from flask import Blueprint
 from pydantic import BaseModel
 
-from eyrie.api.http import HTTPException, body, query
+from eyrie.api.http import HTTPException, body
 from typing import List, Dict, Any
 import json
 from eyrie.api.database.sample_operations import (
@@ -13,14 +13,14 @@ from eyrie.api.database.seqrun_operations import upsert_seqrun, find_seqrun, get
 from eyrie.api.database.review_operations import reset_changed_comparisons, run_comparisons
 from eyrie.api.database.settings_operations import apply_current_settings_to_run, emuse_version, get_run_settings, settings_for_run
 from eyrie.api.models.seqruns import SeqrunCreate
-from eyrie.api.routes.auth import ADMIN, admin_required, require, login_required, uploader_required
+from eyrie.api.routes.auth import ADMIN, UPLOADER, admin_required, require, login_required, uploader_required
 from eyrie.api.utils.classification import current_flags, detected_spike, obsolete_flags, sample_hits
 from eyrie.api.utils.json_encoder import JSONEncoder
 
 bp = Blueprint('seqruns', __name__, url_prefix='/seqruns')
 
 
-class FlagQuery(BaseModel):
+class ContaminantFlag(BaseModel):
     species_name: str
 
 
@@ -314,7 +314,8 @@ def get_seqrun_positive_control_validation(seqrun_id: str, current_user: dict):
 
 
 def flag_contamination(seqrun_id: str, species_name: str, current_user: dict):
-    """Flag a species as contamination across all samples in the sequencing run"""
+    """Flag a species as contamination across all samples in the sequencing run (requires admin or uploader role)"""
+    require(current_user, UPLOADER)
     try:
         # Get all samples in this sequencing run
         all_samples = get_all_samples()
@@ -355,8 +356,8 @@ def flag_contamination(seqrun_id: str, species_name: str, current_user: dict):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@bp.get("/<seqrun_id>/flag-contamination")
-@login_required
+@bp.post("/<seqrun_id>/flag-contamination")
+@uploader_required
 def flag_species_as_contamination(seqrun_id: str, current_user: dict):
-    species_name = query(FlagQuery).species_name
+    species_name = body(ContaminantFlag).species_name
     return flag_contamination(seqrun_id, species_name, current_user)

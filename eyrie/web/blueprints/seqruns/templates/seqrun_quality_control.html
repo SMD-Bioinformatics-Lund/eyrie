@@ -286,7 +286,7 @@
             {% endif %}
             {% if contamination_data %}
                 <div id="qc-data-contamination">
-                    {{ render_contamination_analysis(contamination_data, contamination_plot_config) }}
+                    {{ render_contamination_analysis(contamination_data, contamination_plot_config, can_flag=current_user.role in ('admin', 'uploader')) }}
                 </div>
             {% endif %}
         </div>
