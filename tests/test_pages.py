@@ -28,7 +28,7 @@ def log_in(app, username, password):
 @pytest.fixture
 def admin(app):
     client = log_in(app, 'admin', 'admin')
-    for sample_id, fields in (('s1', {}), ('s2', {}), ('nc1', {'metadata': {'sample_type': 'negative_control'}})):
+    for sample_id, fields in (('s1', {}), ('s2', {}), ('nc1', {'metadata': {'sample_type': 'negative control'}})):
         assert client.put(f'/api/sample/{sample_id}', json=upload(sample_id, **fields)).status_code == 200
     return client
 
@@ -135,18 +135,31 @@ def test_export(admin):
 
 
 def test_flagging_a_contaminant_across_the_run(admin):
-    response = admin.get(f'/seqruns/{RUN}/flag-contamination?species_name=Salinibacter ruber', follow_redirects=True)
+    assert 'Flag as Contaminant' in admin.get(f'/seqruns/{RUN}/quality-control').text
+    response = admin.post(f'/seqruns/{RUN}/flag-contamination', data={'species_name': 'Salinibacter ruber'}, follow_redirects=True)
     assert 'in 3 sample(s)' in response.text
     assert admin.get('/api/sample/s2').json['flagged_contaminants'] == ['Salinibacter ruber']
 
 
 def test_only_uploaders_and_admins_change_a_whole_run(user, admin):
     run = {'sequencing_run_id': RUN, 'pipeline_software': 'trana'}
+    flag = {'species_name': 'Salinibacter ruber'}
+    assert 'Flag as Contaminant' not in user.get(f'/seqruns/{RUN}/quality-control').text
+    assert 'Insufficient permissions' in user.post(f'/seqruns/{RUN}/flag-contamination', data=flag, follow_redirects=True).text
+    assert user.post(f'/api/seqruns/{RUN}/flag-contamination', json=flag).status_code == 403
     assert user.put(f'/api/seqruns/{RUN}', json=run).status_code == 403
+    assert not admin.get('/api/sample/s1').json.get('flagged_contaminants')
 
     reviewer = next(u['_id'] for u in admin.get('/api/admin/users').json if u['username'] == 'reviewer')
     admin.post(f'/admin/users/{reviewer}/edit', data={'email': 'reviewer@example.com', 'role': 'uploader', 'is_active': 'on'})
     assert user.put(f'/api/seqruns/{RUN}', json=run).status_code == 200
+    assert user.post(f'/api/seqruns/{RUN}/flag-contamination', json=flag).json['flagged_samples'] == 3
+
+
+def test_a_link_cannot_flag_a_contaminant(admin):
+    for path in (f'/seqruns/{RUN}/flag-contamination', f'/api/seqruns/{RUN}/flag-contamination'):
+        assert admin.get(f'{path}?species_name=Salinibacter ruber').status_code == 405
+    assert not admin.get('/api/sample/s1').json.get('flagged_contaminants')
 
 
 def test_spike_settings(admin):

@@ -357,7 +357,7 @@
 </div>
 {% endmacro %}
 
-{% macro render_contamination_analysis(contamination_data, contamination_plot_config=none) %}
+{% macro render_contamination_analysis(contamination_data, contamination_plot_config=none, can_flag=false) %}
 <div class="container-fluid p-4">
     {% if contamination_data and contamination_data.species_analysis %}
         {% if contamination_plot_config %}
@@ -384,7 +384,7 @@
                             <th>Negative Control(s)</th>
                             <th>Detected in Samples</th>
                             <th>Abundance Range (%)</th>
-                            <th>Actions</th>
+                            {% if can_flag %}<th>Actions</th>{% endif %}
                         </tr>
                     </thead>
                     <tbody>
@@ -400,14 +400,18 @@
                                     -
                                 {% endif %}
                             </td>
+                            {% if can_flag %}
                             <td>
-                                <a href="{{ url_for('seqruns.flag_contamination', seqrun_id=contamination_data.sequencing_run_id, species_name=species) }}"
-                                   class="btn btn-warning btn-sm"
-                                   onclick="return confirm('Flag \'{{ species }}\' as contamination across all samples in this sequencing run?')"
-                                   title="Flag this species as contamination in all samples where it appears">
-                                    <i class="bi bi-flag-fill me-1"></i>Flag as Contaminant
-                                </a>
+                                <form method="post" action="{{ url_for('seqruns.flag_contamination', seqrun_id=contamination_data.sequencing_run_id) }}"
+                                      onsubmit='return confirm({{ ("Flag \"" ~ species ~ "\" as contamination across all samples in this sequencing run?")|tojson }})'>
+                                    <input type="hidden" name="species_name" value="{{ species }}">
+                                    <button type="submit" class="btn btn-warning btn-sm"
+                                            title="Flag this species as contamination in all samples where it appears">
+                                        <i class="bi bi-flag-fill me-1"></i>Flag as Contaminant
+                                    </button>
+                                </form>
                             </td>
+                            {% endif %}
                         </tr>
                         {% endfor %}
                     </tbody>

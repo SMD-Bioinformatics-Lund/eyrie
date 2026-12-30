@@ -15,6 +15,7 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Fixed trends of the last days (`time_range` other than `all`) failing with a 500
 
 ### Changed
+ - Flagging a contaminant across a sequencing run needs the admin or uploader role and a POST, `POST /api/seqruns/{seqrun_id}/flag-contamination` with `species_name` in the JSON body, instead of a GET that any link could trigger
  - Pages say that the database can't be reached, with a 503, while MongoDB is down
  - `eyrie-cli` 1.0.0 replaces `eyrie-popup`, whose last version is 0.5.0. `popup upload` and `popup test-connection` are now `eyrie-cli upload` and `eyrie-cli test-connection`, using `http://localhost:3000/api` unless `--api` is given. There is no `generate-config`, since TRANA writes the YAML itself. YAML files made by eyrie-popup still work
  - `eyrie-cli upload` warns about analysis files in the YAML that it can't find, instead of leaving them out silently
