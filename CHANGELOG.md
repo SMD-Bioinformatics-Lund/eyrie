@@ -8,6 +8,7 @@ All notable changes to the Eyrie sample management system will be documented in 
  - Tests for every page, run with the Flask test client against a throwaway MongoDB given by `EYRIE_TEST_MONGO_URI`
 
 ### Fixed
+ - Fixed `PUT /api/seqruns/{seqrun_id}` letting accounts with the `user` role overwrite sequencing run data
  - Fixed a request with a non-finite number (`NaN`) failing with a 500 instead of a 422
  - Fixed pages accepting a login cookie without checking its signature
  - Fixed the classification page of a sample that doesn't exist giving a 500

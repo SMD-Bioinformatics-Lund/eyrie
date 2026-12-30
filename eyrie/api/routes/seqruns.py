@@ -13,7 +13,7 @@ from eyrie.api.database.seqrun_operations import upsert_seqrun, find_seqrun, get
 from eyrie.api.database.review_operations import reset_changed_comparisons, run_comparisons
 from eyrie.api.database.settings_operations import apply_current_settings_to_run, emuse_version, get_run_settings, settings_for_run
 from eyrie.api.models.seqruns import SeqrunCreate
-from eyrie.api.routes.auth import ADMIN, admin_required, require, login_required
+from eyrie.api.routes.auth import ADMIN, admin_required, require, login_required, uploader_required
 from eyrie.api.utils.classification import current_flags, detected_spike, obsolete_flags, sample_hits
 from eyrie.api.utils.json_encoder import JSONEncoder
 
@@ -214,9 +214,9 @@ def apply_classification_settings(seqrun_id: str, current_user: dict):
 
 
 @bp.put("/<seqrun_id>")
-@login_required
+@uploader_required
 def upsert_sequencing_run(seqrun_id: str, current_user: dict):
-    """Create or update sequencing run data"""
+    """Create or update sequencing run data (requires admin or uploader role)"""
     seqrun_data = body(SeqrunCreate)
     try:
         # Ensure the seqrun_id in URL matches the data
