@@ -140,6 +140,15 @@ def test_flagging_a_contaminant_across_the_run(admin):
     assert admin.get('/api/sample/s2').json['flagged_contaminants'] == ['Salinibacter ruber']
 
 
+def test_only_uploaders_and_admins_change_a_whole_run(user, admin):
+    run = {'sequencing_run_id': RUN, 'pipeline_software': 'trana'}
+    assert user.put(f'/api/seqruns/{RUN}', json=run).status_code == 403
+
+    reviewer = next(u['_id'] for u in admin.get('/api/admin/users').json if u['username'] == 'reviewer')
+    admin.post(f'/admin/users/{reviewer}/edit', data={'email': 'reviewer@example.com', 'role': 'uploader', 'is_active': 'on'})
+    assert user.put(f'/api/seqruns/{RUN}', json=run).status_code == 200
+
+
 def test_spike_settings(admin):
     admin.post('/admin/settings/spike-species/add', data={'species': 'Salinibacter ruber'})
     admin.post('/admin/settings/spike-species/normaliser', data={'species': ['Salinibacter ruber']})
